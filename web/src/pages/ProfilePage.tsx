@@ -67,14 +67,36 @@ const empty = (): Profile => ({
   language: getLang(),
 });
 
-function NumberField({ label, value, onChange, step = 1, suffix }: { label: string; value: number; onChange: (v: number) => void; step?: number; suffix?: string }) {
+function NumberField({
+  label,
+  value,
+  onChange,
+  step = 1,
+  suffix,
+  disabled = false,
+}: {
+  label: string;
+  value: number;
+  onChange: (v: number) => void;
+  step?: number;
+  suffix?: string;
+  disabled?: boolean;
+}) {
   return (
     <label className="field">
       <span>
         {label}
         {suffix ? ` (${suffix})` : ''}
       </span>
-      <input className="input num" type="number" inputMode="decimal" step={step} value={Number.isFinite(value) ? value : ''} onChange={(e) => onChange(parseFloat(e.target.value))} />
+      <input
+        className="input num"
+        type="number"
+        inputMode="decimal"
+        step={step}
+        disabled={disabled}
+        value={Number.isFinite(value) ? value : ''}
+        onChange={(e) => onChange(parseFloat(e.target.value))}
+      />
     </label>
   );
 }
@@ -169,8 +191,20 @@ export default function ProfilePage() {
         <div className="grid-3">
           <NumberField label={t('Age', 'Leeftijd')} value={p.age} onChange={(v) => set('age', v)} />
           <NumberField label={t('Height', 'Lengte')} suffix="cm" value={p.heightCm} onChange={(v) => set('heightCm', v)} />
-          <NumberField label={t('Weight', 'Gewicht')} suffix="kg" step={0.1} value={p.weightKg} onChange={(v) => set('weightKg', v)} />
+          <NumberField
+            label={t('Weight', 'Gewicht')}
+            suffix="kg"
+            step={0.1}
+            value={p.weightKg}
+            onChange={(v) => set('weightKg', v)}
+            disabled={info.nutrilogLinked && !isNew}
+          />
         </div>
+        {info.nutrilogLinked && !isNew && (
+          <p className="faint small" style={{ margin: 0 }}>
+            {t('Your weight comes from Open Nutrilog; change it there.', 'Je gewicht komt uit Open Nutrilog; pas het daar aan.')}
+          </p>
+        )}
       </section>
 
       <section className="section stack">
@@ -327,10 +361,9 @@ function NutritionSection() {
         {data.status !== 'off' && (
           <div className="faint">
             {t(
-              'Your weight is kept in Open Nutrilog; weigh-ins here are sent there too.',
-              'Je gewicht wordt bijgehouden in Open Nutrilog; wegingen hier gaan daar ook heen.',
+              'Your weight comes from Open Nutrilog: weigh yourself there and it shows up here. Nothing is sent from here to Open Nutrilog.',
+              'Je gewicht komt uit Open Nutrilog: weeg je daar en het verschijnt hier. Vanuit hier gaat er niets naar Open Nutrilog.',
             )}
-            {data.pendingWeights > 0 && t(` ${data.pendingWeights} still waiting to be sent.`, ` Er wachten er nog ${data.pendingWeights} om verstuurd te worden.`)}
           </div>
         )}
       </div>

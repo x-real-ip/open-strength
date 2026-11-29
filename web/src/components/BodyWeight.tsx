@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import type { BodyWeightEntry } from '@shared/types.ts';
+import { useInfo } from '../App.tsx';
 import { api } from '../api.ts';
 import { kg, shortDate } from '../format.ts';
 import { decimal, t } from '../i18n.ts';
@@ -9,8 +10,12 @@ import { toast, useLoad } from './ui.tsx';
 /** Today as YYYY-MM-DD in the device's own time zone. */
 const localDate = () => new Date().toLocaleDateString('en-CA');
 
-/** Body weight over time: log today's weight, see the trend. The latest entry is your profile weight. */
+/**
+ * Body weight over time: log today's weight, see the trend. The latest entry is your profile weight. Linked with Open
+ * Nutrilog, the weight comes from there: this only shows it.
+ */
 export function BodyWeightSection() {
+  const fromNutrilog = useInfo().nutrilogLinked;
   const { data, setData } = useLoad(() => api.bodyWeights());
   const entries: BodyWeightEntry[] = data?.entries ?? [];
   const latest = entries[entries.length - 1];
@@ -53,30 +58,41 @@ export function BodyWeightSection() {
         )}
       </div>
 
-      <form className="row" style={{ gap: 8 }} onSubmit={submit}>
-        <input
-          className="input num"
-          type="number"
-          inputMode="decimal"
-          step="0.1"
-          min={30}
-          max={300}
-          placeholder={latest ? kg(latest.weightKg) : 'kg'}
-          aria-label={t('Weight today in kg', 'Gewicht vandaag in kg')}
-          value={value}
-          onChange={(e) => setValue(e.target.value)}
-          style={{ flex: 1 }}
-        />
-        <button className="btn primary" disabled={busy || !value}>
-          {t('Save today', 'Vandaag opslaan')}
-        </button>
-      </form>
-      <p className="faint small" style={{ margin: 0 }}>
-        {t(
-          'Your latest weight is also your profile weight, so new starting weights use it.',
-          'Je laatste gewicht is ook je profielgewicht, dus nieuwe startgewichten gaan daarvan uit.',
-        )}
-      </p>
+      {fromNutrilog ? (
+        <p className="faint small" style={{ margin: 0 }}>
+          {t(
+            'Your weight comes from Open Nutrilog: weigh yourself there and it shows up here. Your latest weight is also your profile weight, so new starting weights use it.',
+            'Je gewicht komt uit Open Nutrilog: weeg je daar en het verschijnt hier. Je laatste gewicht is ook je profielgewicht, dus nieuwe startgewichten gaan daarvan uit.',
+          )}
+        </p>
+      ) : (
+        <>
+          <form className="row" style={{ gap: 8 }} onSubmit={submit}>
+            <input
+              className="input num"
+              type="number"
+              inputMode="decimal"
+              step="0.1"
+              min={30}
+              max={300}
+              placeholder={latest ? kg(latest.weightKg) : 'kg'}
+              aria-label={t('Weight today in kg', 'Gewicht vandaag in kg')}
+              value={value}
+              onChange={(e) => setValue(e.target.value)}
+              style={{ flex: 1 }}
+            />
+            <button className="btn primary" disabled={busy || !value}>
+              {t('Save today', 'Vandaag opslaan')}
+            </button>
+          </form>
+          <p className="faint small" style={{ margin: 0 }}>
+            {t(
+              'Your latest weight is also your profile weight, so new starting weights use it.',
+              'Je laatste gewicht is ook je profielgewicht, dus nieuwe startgewichten gaan daarvan uit.',
+            )}
+          </p>
+        </>
+      )}
 
       {entries.length > 1 && (
         <LineChart
@@ -97,9 +113,11 @@ export function BodyWeightSection() {
                   <div className="title">{kg(e.weightKg)} kg</div>
                   <div className="sub">{shortDate(e.date)}</div>
                 </div>
-                <button className="link-btn small" onClick={() => void remove(e)} aria-label={t(`Remove ${shortDate(e.date)}`, `${shortDate(e.date)} verwijderen`)}>
-                  {t('Remove', 'Verwijderen')}
-                </button>
+                {!fromNutrilog && (
+                  <button className="link-btn small" onClick={() => void remove(e)} aria-label={t(`Remove ${shortDate(e.date)}`, `${shortDate(e.date)} verwijderen`)}>
+                    {t('Remove', 'Verwijderen')}
+                  </button>
+                )}
               </div>
             ))}
         </div>
