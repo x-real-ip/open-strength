@@ -8,7 +8,8 @@ import { langOf, UserError } from '../i18n.ts';
 import { aiConfigured, getAiSettings } from '../services/aiSettings.ts';
 import { databaseReady } from '../db.ts';
 import { libraryFor } from '../services/exercises.ts';
-import { noteProfileWeight } from '../services/bodyWeight.ts';
+import { noteProfileWeight, profileWeightFor } from '../services/bodyWeight.ts';
+import { linked as nutrilogLinked } from '../services/nutrilog.ts';
 import { getProfile, saveProfile } from '../services/profile.ts';
 
 export async function coreRoutes(app: FastifyInstance) {
@@ -30,6 +31,7 @@ export async function coreRoutes(app: FastifyInstance) {
     oidcProviderName: config.auth.oidcProviderName,
     version: config.version,
     language: langOf(await getProfile().catch(() => null)),
+    nutrilogLinked: nutrilogLinked(),
   }));
 
   app.post('/api/auth/login', async (req, reply) => {
@@ -76,7 +78,7 @@ export async function coreRoutes(app: FastifyInstance) {
   app.get('/api/profile', async () => ({ profile: await getProfile() }));
   app.put('/api/profile', async (req) => {
     const before = await getProfile();
-    const profile = await saveProfile(req.body);
+    const profile = await saveProfile(profileWeightFor(before, req.body));
     await noteProfileWeight(before, profile);
     return { profile };
   });

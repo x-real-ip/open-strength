@@ -2,13 +2,13 @@
 // works as before. Calls have a short timeout, answers are cached for a minute, and nothing here throws: when
 // Open Nutrilog is down the link is "not reachable" and the app carries on.
 //
-// Open Nutrilog owns body weight when the apps are linked: weigh-ins logged here are sent there (and kept here
-// too, so starting weights keep using your current weight). What can't be sent waits in integration_outbox.
+// Data goes one way, from Open Nutrilog to here: when the apps are linked, Open Nutrilog sends its weigh-ins (your
+// weight is entered there, not here) and this app reads its nutrition phase. Nothing is sent from here to Open
+// Nutrilog; it only reads the workouts through the integration API.
 //
 // Nutrition is context only: the coach and program design get a summary, and a stall can get a note. The
 // progression engine (progression.ts) never sees any of it.
 import { config } from '../config.ts';
-import { all, one, run } from '../db.ts';
 import { loc, type Lang, type Localized } from '../i18n.ts';
 
 export type LinkStatus = 'off' | 'ok' | 'unreachable';
@@ -180,56 +180,4 @@ export function goalClash(goal: string, n: NutritionPhase | null): Localized | n
     );
   }
   return null;
-}
-
-// ---------- Body weight: Open Nutrilog owns it when linked ----------
-
-/** Sends a weigh-in (or its removal) to Open Nutrilog; queues it when that fails. Never throws. */
-export async function sendWeight(day: string, weightKg: number | null): Promise<void> {
-  if (!linked()) return;
-  try {
-    if (weightKg === null) await call('DELETE', `/body-weights/${day}`);
-    else await call('PUT', `/body-weights/${day}`, { weightKg });
-  } catch (err) {
-    lastStatus = 'unreachable';
-    await run(`INSERT INTO integration_outbox (kind, day, weight_kg, last_error) VALUES ($1, $2, $3, $4)`, [
-      weightKg === null ? 'weight_delete' : 'weight_put',
-      day,
-      weightKg,
-      (err as Error).message.slice(0, 200),
-    ]).catch(() => {});
-  }
-}
-
-/** Retries what is queued, oldest first; stops at the first failure so the order is kept. */
-export async function flushOutbox(): Promise<number> {
-  if (!linked()) return 0;
-  const rows = await all<{ id: number; kind: string; day: string; weight_kg: number | null }>('SELECT id, kind, day, weight_kg FROM integration_outbox ORDER BY id');
-  let sent = 0;
-  for (const r of rows) {
-    try {
-      if (r.kind === 'weight_delete') await call('DELETE', `/body-weights/${r.day}`);
-      else await call('PUT', `/body-weights/${r.day}`, { weightKg: r.weight_kg });
-      await run('DELETE FROM integration_outbox WHERE id = $1', [r.id]);
-      sent++;
-    } catch (err) {
-      lastStatus = 'unreachable';
-      await run('UPDATE integration_outbox SET attempts = attempts + 1, last_error = $2 WHERE id = $1', [r.id, (err as Error).message.slice(0, 200)]);
-      break;
-    }
-  }
-  return sent;
-}
-
-export async function outboxSize(): Promise<number> {
-  return (await one<{ n: number }>('SELECT count(*)::int AS n FROM integration_outbox'))!.n;
-}
-
-let timer: NodeJS.Timeout | null = null;
-
-/** Retries the outbox every minute (one replica; started by index.ts). */
-export function startOutboxRetry() {
-  if (timer || !linked()) return;
-  timer = setInterval(() => void flushOutbox().catch(() => {}), 60_000);
-  timer.unref();
 }

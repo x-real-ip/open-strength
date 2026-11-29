@@ -31,7 +31,7 @@ A personal, self-hosted strength training app: AI-designed training programs, lo
 - **Rest notifications**: turn them on under Profile → Notifications (per device). When you switch away from the app during a rest, the server sends a push notification when the rest is over; coming back cancels it and the app beeps as before. On iPhone and iPad this needs the app on the home screen.
 - **Statistics**: estimated 1RM per exercise, volume per week, sets per muscle group per week (recent versus the period before), personal records and stall detection.
 - **Data**: export as JSON (everything) and CSV (sets), import of a JSON export.
-- **Nutrition (optional)**: linked with [Open Nutrilog](https://github.com/x-real-ip/open-nutrilog), the coach and program design also see how you ate over the last two weeks (phase, deficit or surplus, protein per kg), a stall gets a note when a big deficit (over 20 % below maintenance) or little protein (under 1.6 g/kg) explains it, and the profile warns gently when your training goal and nutrition phase pull different ways. Your weight is then kept in Open Nutrilog: weigh-ins here are sent there too, and its weigh-ins arrive here. Training weights never depend on any of this. Without the link, or when Open Nutrilog is down, everything works as before.
+- **Nutrition (optional)**: linked with [Open Nutrilog](https://github.com/x-real-ip/open-nutrilog), the coach and program design also see how you ate over the last two weeks (phase, deficit or surplus, protein per kg), a stall gets a note when a big deficit (over 20 % below maintenance) or little protein (under 1.6 g/kg) explains it, and the profile warns gently when your training goal and nutrition phase pull different ways. Data goes one way, from Open Nutrilog to here: your weight is then entered in Open Nutrilog and its weigh-ins arrive here (you can't log weight here while linked), and nothing is sent from here to Open Nutrilog; it only reads your workouts. Training weights never depend on any of this. Without the link, or when Open Nutrilog is down, everything works as before.
 
 AI is optional: without a key everything works, just without AI.
 
@@ -50,10 +50,9 @@ Both apps talk over a small versioned HTTP API inside the cluster, each with its
 `/api/integration/v1/*` accepts only `Authorization: Bearer <token>` (compared in constant time), never a session or proxy header:
 
 - `GET /workouts?from=YYYY-MM-DD&to=YYYY-MM-DD`: workouts in progress or finished, by their day in the Netherlands (`id, date, startedAt, finishedAt, status, durationMinutes, dayName, isDeload, totalSets, volumeKg`).
-- `GET /body-weights?from&to`, `PUT /body-weights/:date` (`{ weightKg }`), `DELETE /body-weights/:date`: weigh-ins from Open Nutrilog; stored here and never sent back.
-- `GET /profile`: `{ goal, level, age, heightCm, weightKg, language }`.
+- `PUT /body-weights/:date` (`{ weightKg }`), `DELETE /body-weights/:date`: weigh-ins from Open Nutrilog. While linked they are the only weigh-ins: logging, removing or editing the weight here is refused (409), and the profile keeps the weight from Open Nutrilog.
 
-Calls to Open Nutrilog time out after 2 s and are cached for a minute; pages never wait for them (the PWA asks `/api/linked/nutrition` after rendering). Weigh-ins that can't be sent wait in `integration_outbox` and are retried every minute.
+Data goes one way, from Open Nutrilog to here; this app sends it nothing. Its own calls to Open Nutrilog only read (`GET /phase`), time out after 2 s and are cached for a minute; pages never wait for them (the PWA asks `/api/linked/nutrition` after rendering).
 
 ## Deployment
 
@@ -187,7 +186,7 @@ server/                   Fastify API (TypeScript, Node 22+), also serves the bu
     workouts.ts           starting a workout, saving sets (idempotent), finishing and advice
     stats.ts              statistics, stall detection, history for the AI
     coach.ts              AI coach with training context (and nutrition context when linked)
-    nutrilog.ts           the link with Open Nutrilog: status, nutrition facts, stall notes, goal clash, weigh-in outbox
+    nutrilog.ts           the link with Open Nutrilog: status, nutrition facts, stall notes, goal clash
     dataExport.ts         JSON/CSV export and import (also the v1 format)
   data/free-exercise-db.json  the imported list, pinned to one commit of the fork
   scripts/importExercises.ts  npm run import:exercises [ref]: fetch the list again from the fork

@@ -1,12 +1,12 @@
 // Body weight over time, one entry per day. The latest entry is the profile's weight, so the
 // heuristic starting weights (weights.ts) always use your current body weight.
 //
-// When linked with Open Nutrilog, that app owns body weight: weigh-ins logged here are also sent there (queued when
-// it is down), and weigh-ins from there arrive through the integration API (applyBodyWeight), which doesn't send
-// them back.
+// When linked with Open Nutrilog, your weight comes from there only: its weigh-ins arrive through the integration
+// API (applyBodyWeight), and weigh-ins can't be logged or removed here.
 import type { BodyWeightEntry, Profile } from '../../shared/types.ts';
 import { all, getPool, nowIso, one, run, type Queryable } from '../db.ts';
-import { sendWeight } from './nutrilog.ts';
+import { UserError } from '../i18n.ts';
+import { linked } from './nutrilog.ts';
 import { getProfile, saveProfile } from './profile.ts';
 
 /** Today in the Netherlands as YYYY-MM-DD; the client normally sends its own date. */
@@ -35,28 +35,42 @@ async function syncProfile(): Promise<void> {
   if (latest && profile && profile.weightKg !== latest.weight_kg) await saveProfile({ ...profile, weightKg: latest.weight_kg });
 }
 
+/** Linked with Open Nutrilog, weigh-ins are entered there. */
+function refuseWhenLinked(): void {
+  if (linked())
+    throw new UserError(
+      409,
+      'Your weight comes from Open Nutrilog. Log or remove weigh-ins there.',
+      'Je gewicht komt uit Open Nutrilog. Voeg wegingen daar toe of verwijder ze daar.',
+    );
+}
+
 export async function logBodyWeight(weightKg: number, date?: string): Promise<BodyWeightEntry[]> {
-  const day = date ?? today();
-  await recordBodyWeight(weightKg, day);
+  refuseWhenLinked();
+  await recordBodyWeight(weightKg, date ?? today());
   await syncProfile();
-  await sendWeight(day, weightKg);
   return listBodyWeights();
 }
 
 export async function deleteBodyWeight(id: number): Promise<BodyWeightEntry[]> {
-  const row = await one<{ day: string }>('SELECT measured_on AS day FROM body_weights WHERE id = $1', [id]);
+  refuseWhenLinked();
   await run('DELETE FROM body_weights WHERE id = $1', [id]);
   await syncProfile();
-  if (row) await sendWeight(row.day, null);
   return listBodyWeights();
 }
 
-/** Editing the weight in the profile also counts as today's weigh-in. */
+/**
+ * Editing the weight in the profile also counts as today's weigh-in. Linked with Open Nutrilog, the profile keeps the
+ * weight from there (a first profile takes the weight you enter, until Open Nutrilog sends one).
+ */
+export function profileWeightFor(before: Profile | null, raw: unknown): unknown {
+  if (!linked() || !before || typeof raw !== 'object' || raw === null) return raw;
+  return { ...raw, weightKg: before.weightKg };
+}
+
 export async function noteProfileWeight(before: Profile | null, after: Profile): Promise<void> {
-  if (!before || before.weightKg !== after.weightKg) {
-    await recordBodyWeight(after.weightKg);
-    await sendWeight(today(), after.weightKg);
-  }
+  if (linked()) return;
+  if (!before || before.weightKg !== after.weightKg) await recordBodyWeight(after.weightKg);
 }
 
 /** A weigh-in from Open Nutrilog (or its removal): stored here, never sent back. */

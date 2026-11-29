@@ -182,6 +182,10 @@ const migrations: string[] = [
     created_at timestamptz NOT NULL DEFAULT now()
   );
   `,
+  // 8: nothing is sent to Open Nutrilog any more (data goes one way, from there to here), so the outbox goes.
+  `
+  DROP TABLE IF EXISTS integration_outbox;
+  `,
 ];
 
 let pool: pg.Pool | null = null;

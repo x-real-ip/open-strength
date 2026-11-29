@@ -1,5 +1,5 @@
-// The link with Open Nutrilog: token-only integration API, weigh-ins in both directions (with an outbox while
-// Open Nutrilog is down), quiet degradation, and nutrition as context only: weights never change because of it.
+// The link with Open Nutrilog: token-only integration API, data one way (weigh-ins come in from Open Nutrilog,
+// nothing goes out), quiet degradation, and nutrition as context only: weights never change because of it.
 import { test, after, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
@@ -40,10 +40,10 @@ await new Promise<void>((r) => fake.listen(0, '127.0.0.1', r));
 const fakeUrl = `http://127.0.0.1:${(fake.address() as any).port}`;
 
 const { config } = await import('../config.ts');
-const { openDb, closeDb, run } = await import('../db.ts');
+const { openDb, closeDb } = await import('../db.ts');
 const { initAuth } = await import('../auth.ts');
 const { buildApp } = await import('../app.ts');
-const { clearNutrilogCache, flushOutbox, goalClash, stallNote } = await import('../services/nutrilog.ts');
+const { clearNutrilogCache, goalClash, stallNote } = await import('../services/nutrilog.ts');
 
 await openDb(testDb.url);
 await initAuth();
@@ -62,6 +62,7 @@ const call = async (method: string, url: string, payload?: unknown, headers: Rec
   return { status: res.statusCode, body: res.headers['content-type']?.toString().includes('json') ? res.json() : res.body };
 };
 const bearer = { authorization: `Bearer ${TOKEN}` };
+const WORKOUTS = '/api/integration/v1/workouts?from=2026-01-01&to=2026-01-31';
 
 const profile = {
   name: 'Test',
@@ -90,7 +91,6 @@ beforeEach(async () => {
   nutrilogDown = false;
   received.length = 0;
   await call('POST', '/api/import/json', { app: 'open-strength', tables: {} });
-  await run('DELETE FROM integration_outbox');
 });
 
 /** Profile, a rule-based program and one finished workout; returns the advice per exercise. */
@@ -109,12 +109,12 @@ async function trainOnce() {
 }
 
 test('integration API: 404 without a token, 401 with a wrong one or only a session, 200 with the right one', async () => {
-  assert.equal((await call('GET', '/api/integration/v1/profile', undefined, bearer)).status, 404, 'no token configured: the routes do not exist');
+  assert.equal((await call('GET', WORKOUTS, undefined, bearer)).status, 404, 'no token configured: the routes do not exist');
   link(true);
-  assert.equal((await call('GET', '/api/integration/v1/profile')).status, 401, 'no bearer');
-  assert.equal((await call('GET', '/api/integration/v1/profile', undefined, { authorization: 'Bearer wrong' })).status, 401);
-  assert.equal((await call('GET', '/api/integration/v1/profile', undefined, { authorization: TOKEN })).status, 401, 'not a bearer');
-  assert.equal((await call('GET', '/api/integration/v1/profile', undefined, bearer)).status, 200);
+  assert.equal((await call('GET', WORKOUTS)).status, 401, 'no bearer');
+  assert.equal((await call('GET', WORKOUTS, undefined, { authorization: 'Bearer wrong' })).status, 401);
+  assert.equal((await call('GET', WORKOUTS, undefined, { authorization: TOKEN })).status, 401, 'not a bearer');
+  assert.equal((await call('GET', WORKOUTS, undefined, bearer)).status, 200);
 
   // A signed-in session (or a proxy header) is not enough.
   config.auth.mode = 'password';
@@ -122,17 +122,18 @@ test('integration API: 404 without a token, 401 with a wrong one or only a sessi
   const login = await app.inject({ method: 'POST', url: '/api/auth/login', payload: { password: 'pw' } });
   const cookie = login.cookies.map((c) => `${c.name}=${c.value}`).join('; ');
   assert.equal((await call('GET', '/api/today', undefined, { cookie })).status, 200);
-  assert.equal((await call('GET', '/api/integration/v1/profile', undefined, { cookie })).status, 401);
+  assert.equal((await call('GET', WORKOUTS, undefined, { cookie })).status, 401);
   config.auth.mode = 'proxy';
-  assert.equal((await call('GET', '/api/integration/v1/profile', undefined, { 'x-authentik-username': 'coen' })).status, 401);
-  assert.equal((await call('GET', '/api/integration/v1/profile', undefined, bearer)).status, 200, 'the token works in every auth mode');
+  assert.equal((await call('GET', WORKOUTS, undefined, { 'x-authentik-username': 'coen' })).status, 401);
+  assert.equal((await call('GET', WORKOUTS, undefined, bearer)).status, 200, 'the token works in every auth mode');
 });
 
-test('integration API: profile, workouts by day, body weights in', async () => {
+test('integration API: workouts by day and body weights in; nothing else to read', async () => {
   link(true);
   const { workout } = await trainOnce();
-  const p = (await call('GET', '/api/integration/v1/profile', undefined, bearer)).body;
-  assert.deepEqual(p, { goal: 'hypertrophy', level: 'intermediate', age: 40, heightCm: 180, weightKg: 80, language: 'en' });
+  // Data goes one way: Open Nutrilog reads no profile or weight history from here.
+  assert.equal((await call('GET', '/api/integration/v1/profile', undefined, bearer)).status, 404);
+  assert.equal((await call('GET', '/api/integration/v1/body-weights?from=2026-01-01&to=2026-12-31', undefined, bearer)).status, 404);
 
   const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Amsterdam' }).format(new Date());
   const ws = (await call('GET', `/api/integration/v1/workouts?from=${day}&to=${day}`, undefined, bearer)).body;
@@ -148,37 +149,35 @@ test('integration API: profile, workouts by day, body weights in', async () => {
   received.length = 0;
   assert.equal((await call('PUT', `/api/integration/v1/body-weights/${day}`, { weightKg: 78.44 }, bearer)).status, 200);
   assert.equal((await call('GET', '/api/profile')).body.profile.weightKg, 78.4);
-  const list = (await call('GET', `/api/integration/v1/body-weights?from=${day}&to=${day}`, undefined, bearer)).body;
-  assert.deepEqual(list, [{ date: day, weightKg: 78.4 }]);
+  assert.deepEqual((await call('GET', '/api/body-weights')).body.entries.map((e: any) => [e.date, e.weightKg]), [[day, 78.4]]);
   await call('DELETE', `/api/integration/v1/body-weights/${day}`, undefined, bearer);
   assert.deepEqual((await call('GET', '/api/body-weights')).body.entries, []);
   assert.ok(!received.some((r) => r.url.includes('body-weights')), 'nothing is echoed back');
 });
 
-test('weigh-ins logged here go to Open Nutrilog; while it is down they wait in the outbox', async () => {
+test('linked: the weight comes from Open Nutrilog only; it can\'t be logged, removed or edited here, and nothing is sent', async () => {
   link(true);
-  await call('POST', '/api/body-weights', { weightKg: 81.2, date: '2026-11-20' });
-  const put = received.find((r) => r.method === 'PUT');
-  assert.equal(put?.url, '/api/integration/v1/body-weights/2026-11-20');
-  assert.equal(put?.auth, 'Bearer strength-to-nutrilog-token');
-  assert.deepEqual(JSON.parse(put!.body), { weightKg: 81.2 });
+  await call('PUT', '/api/profile', profile); // a first profile takes the weight you enter
+  assert.equal((await call('GET', '/api/profile')).body.profile.weightKg, 80);
+  assert.equal((await call('GET', '/api/info')).body.nutrilogLinked, true);
 
-  nutrilogDown = true;
-  const logged = await call('POST', '/api/body-weights', { weightKg: 81, date: '2026-11-21' });
-  assert.equal(logged.status, 200, 'logging works while Open Nutrilog is down');
-  const id = logged.body.entries.find((e: any) => e.date === '2026-11-20').id;
-  await call('DELETE', `/api/body-weights/${id}`);
-  assert.equal((await call('GET', '/api/linked/nutrition')).body.status, 'unreachable');
+  const logged = await call('POST', '/api/body-weights', { weightKg: 81.2, date: '2026-11-20' });
+  assert.equal(logged.status, 409);
+  assert.match(logged.body.error, /comes from Open Nutrilog/);
+  await call('PUT', '/api/integration/v1/body-weights/2026-11-20', { weightKg: 79.5 }, bearer);
+  const id = (await call('GET', '/api/body-weights')).body.entries[0].id;
+  assert.equal((await call('DELETE', `/api/body-weights/${id}`)).status, 409);
 
-  nutrilogDown = false;
-  received.length = 0;
-  assert.equal(await flushOutbox(), 2);
-  assert.deepEqual(
-    received.map((r) => `${r.method} ${r.url}`),
-    ['PUT /api/integration/v1/body-weights/2026-11-21', 'DELETE /api/integration/v1/body-weights/2026-11-20'],
-    'in the order they happened',
-  );
-  assert.equal(await flushOutbox(), 0);
+  // Editing the profile keeps the weight from Open Nutrilog.
+  const saved = (await call('PUT', '/api/profile', { ...profile, weightKg: 90, name: 'Renamed' })).body.profile;
+  assert.equal(saved.name, 'Renamed');
+  assert.equal(saved.weightKg, 79.5);
+  assert.deepEqual((await call('GET', '/api/body-weights')).body.entries.map((e: any) => e.weightKg), [79.5], 'no weigh-in of its own');
+  assert.ok(!received.some((r) => r.method !== 'GET'), 'nothing is sent to Open Nutrilog');
+
+  link(false);
+  assert.equal((await call('GET', '/api/info')).body.nutrilogLinked, false);
+  assert.equal((await call('POST', '/api/body-weights', { weightKg: 81 })).status, 200, 'not linked: weigh yourself here');
 });
 
 test('not linked or not reachable: the app carries on, quietly', async () => {

@@ -354,6 +354,8 @@ export interface AppInfo {
   version: string;
   /** The profile's language (English until a profile says otherwise). */
   language: Language;
+  /** Linked with Open Nutrilog: your weight comes from there and can't be entered here. */
+  nutrilogLinked: boolean;
 }
 
 export type AiProviderId = 'anthropic' | 'openai';
@@ -431,6 +433,4 @@ export interface LinkedNutrition {
   clash: string | null;
   /** exerciseId → a plain-language note when eating explains a stall. */
   stallNotes: Record<string, string>;
-  /** Weigh-ins waiting to be sent. */
-  pendingWeights: number;
 }

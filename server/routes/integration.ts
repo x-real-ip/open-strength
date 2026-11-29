@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { all } from '../db.ts';
 import { langOf, pick } from '../i18n.ts';
 import { applyBodyWeight } from '../services/bodyWeight.ts';
-import { goalClash, linkStatus, nutritionFacts, nutritionPhase, outboxSize, stallNote } from '../services/nutrilog.ts';
+import { goalClash, linkStatus, nutritionFacts, nutritionPhase, stallNote } from '../services/nutrilog.ts';
 import { getProfile } from '../services/profile.ts';
 import { detectStalls } from '../services/stats.ts';
 
@@ -12,7 +12,8 @@ const range = z.object({ from: z.string().regex(DAY), to: z.string().regex(DAY) 
 
 /**
  * The versioned API for Open Nutrilog (/api/integration/v1/*): a bearer token only, checked in authHook (404 when no
- * token is configured). Plus /api/linked/nutrition, which the PWA calls after the page has rendered.
+ * token is configured). Data goes one way: Open Nutrilog sends weigh-ins here and reads only the workouts. Plus
+ * /api/linked/nutrition, which the PWA calls after the page has rendered.
  */
 export async function integrationRoutes(app: FastifyInstance) {
   // Workouts in progress or finished, by their day in the Netherlands.
@@ -43,11 +44,6 @@ export async function integrationRoutes(app: FastifyInstance) {
     }));
   });
 
-  app.get('/api/integration/v1/body-weights', async (req) => {
-    const { from, to } = range.parse(req.query);
-    return all('SELECT measured_on AS "date", weight_kg AS "weightKg" FROM body_weights WHERE measured_on BETWEEN $1 AND $2 ORDER BY measured_on', [from, to]);
-  });
-
   app.put('/api/integration/v1/body-weights/:date', async (req) => {
     const { date } = z.object({ date: z.string().regex(DAY) }).parse(req.params);
     const { weightKg } = z.object({ weightKg: z.number().min(30).max(300) }).parse(req.body);
@@ -59,11 +55,6 @@ export async function integrationRoutes(app: FastifyInstance) {
     const { date } = z.object({ date: z.string().regex(DAY) }).parse(req.params);
     await applyBodyWeight(date, null);
     return { ok: true };
-  });
-
-  app.get('/api/integration/v1/profile', async () => {
-    const p = await getProfile();
-    return p ? { goal: p.goal, level: p.level, age: p.age, heightCm: p.heightCm, weightKg: p.weightKg, language: p.language } : null;
   });
 
   // For the PWA: the link's status and what it adds, loaded after the page itself.
@@ -86,7 +77,6 @@ export async function integrationRoutes(app: FastifyInstance) {
       facts: phase ? nutritionFacts(phase, lang) : null,
       clash: clash ? pick(clash, lang) : null,
       stallNotes: notes,
-      pendingWeights: status === 'off' ? 0 : await outboxSize(),
     };
   });
 }
