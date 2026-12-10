@@ -13,6 +13,13 @@ concurrency:
 jobs:
   check-releases:
     uses: x-real-ip/github-actions/.github/workflows/new-release-issue.yaml@v3
+    # The repo's default GITHUB_TOKEN is read-only; the called workflow needs
+    # these to open issues and bump PRs, otherwise the run fails at startup.
+    permissions:
+      contents: write
+      issues: write
+      packages: read
+      pull-requests: write
     secrets:
       PAT: ${{ secrets.PAT }}
     strategy:
