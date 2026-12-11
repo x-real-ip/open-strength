@@ -23,7 +23,7 @@ Working agreements for this repository (Open Strength; called Overload until the
 
 ## Stack
 
-- Node 22 + TypeScript. The server runs `.ts` directly (type stripping), so there is no
+- Node 26 + TypeScript. The server runs `.ts` directly (type stripping), so there is no
   server build step; `npm run build` builds the PWA in `web/`.
 - Fastify serves both the API and the built PWA from one image
   (`ghcr.io/x-real-ip/open-strength`). Don't split it into separate web/api images.
