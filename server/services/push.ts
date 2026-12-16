@@ -3,7 +3,8 @@
 // at the moment the rest ends. Coming back first cancels it; the page then beeps by itself.
 //
 // The timer lives in memory: one replica, and a restart only loses a pending rest notification.
-import webpush, { type PushSubscription } from 'web-push';
+import * as webpush from 'web-push';
+import type { PushSubscription } from 'web-push';
 import type { Language } from '../../shared/types.ts';
 import { config } from '../config.ts';
 import { all, ensureSetting, nowIso, run } from '../db.ts';
