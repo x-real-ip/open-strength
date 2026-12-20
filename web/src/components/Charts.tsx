@@ -50,14 +50,29 @@ function ChartFrame({ title, sub, readout, children, table }: { title: string; s
   );
 }
 
-export function BarChart({ title, sub, data, unit = '', height = 150 }: { title: string; sub?: string; data: Point[]; unit?: string; height?: number }) {
+export function BarChart({
+  title,
+  sub,
+  data,
+  unit = '',
+  height = 150,
+  target,
+}: {
+  title: string;
+  sub?: string;
+  data: Point[];
+  unit?: string;
+  height?: number;
+  /** A dashed reference line, e.g. a goal, named in the subtitle. */
+  target?: number;
+}) {
   const [active, setActive] = useState<number | null>(null);
   const left = 34;
   const bottom = 20;
   const top = 6;
   const plotW = W - left;
   const plotH = height - bottom - top;
-  const max = niceMax(Math.max(...data.map((d) => d.value), 0));
+  const max = niceMax(Math.max(...data.map((d) => d.value), target ?? 0, 0));
   const slot = plotW / Math.max(1, data.length);
   const barW = Math.min(24, slot - 2);
   const labelEvery = Math.ceil(data.length / 6);
@@ -119,6 +134,9 @@ export function BarChart({ title, sub, data, unit = '', height = 150 }: { title:
             </g>
           );
         })}
+        {target !== undefined && target > 0 && (
+          <line className="target" x1={left} x2={W} y1={top + plotH - (target / max) * plotH} y2={top + plotH - (target / max) * plotH} />
+        )}
       </svg>
     </ChartFrame>
   );

@@ -1,7 +1,9 @@
 import { Link } from 'react-router-dom';
+import type { ActivityHistoryWeek } from '@shared/types.ts';
 import { api } from '../api.ts';
 import { BodyWeightSection } from '../components/BodyWeight.tsx';
 import { BarChart } from '../components/Charts.tsx';
+import { points } from '../activity.ts';
 import { IconChevron } from '../components/Icons.tsx';
 import { ErrorState, Loading, useLoad } from '../components/ui.tsx';
 import { compact, kg, muscleLabel, relativeDay, shortDate } from '../format.ts';
@@ -9,6 +11,7 @@ import { locale, t } from '../i18n.ts';
 
 export default function ProgressPage() {
   const { data, error, loading, reload } = useLoad(() => Promise.all([api.stats(), api.workouts()]));
+  const activity = useLoad(() => api.activityHistory(12).catch(() => null));
 
   if (loading && !data) return <Loading />;
   if (error || !data) return <ErrorState message={error ?? t('Loading failed', 'Laden is mislukt')} onRetry={reload} />;
@@ -29,6 +32,7 @@ export default function ProgressPage() {
           </p>
         </div>
         <BodyWeightSection />
+        {activity.data && <ActivityHistoryChart weeks={activity.data.weeks} />}
       </main>
     );
   }
@@ -63,6 +67,8 @@ export default function ProgressPage() {
       </div>
 
       <BodyWeightSection />
+
+      {activity.data && <ActivityHistoryChart weeks={activity.data.weeks} />}
 
       <section className="section stack">
         <BarChart
@@ -171,5 +177,29 @@ export default function ProgressPage() {
         </div>
       </section>
     </main>
+  );
+}
+
+/** Activity points per week over the last 12 weeks, with the weekly goal as a dashed line. */
+function ActivityHistoryChart({ weeks }: { weeks: ActivityHistoryWeek[] }) {
+  if (!weeks.length) return null;
+  const goal = weeks[weeks.length - 1].goal;
+  const reached = weeks.filter((w) => w.points >= w.goal).length;
+  return (
+    <section className="section stack">
+      <BarChart
+        title={t('Activity points per week', 'Bewegingspunten per week')}
+        sub={t(`Last 12 weeks; dashed line: goal ${points(goal)} (reached ${reached}×)`, `Laatste 12 weken; stippellijn: doel ${points(goal)} (${reached}× gehaald)`)}
+        target={goal}
+        data={weeks.map((w) => ({
+          label: new Date(`${w.start}T12:00:00Z`).toLocaleDateString(locale(), { day: 'numeric', month: 'short', timeZone: 'UTC' }),
+          value: w.points,
+          detail: t(`${points(w.points)} of ${points(w.goal)} points`, `${points(w.points)} van ${points(w.goal)} punten`),
+        }))}
+      />
+      <Link className="btn block" to="/activity">
+        {t('Activity this week', 'Beweging deze week')}
+      </Link>
+    </section>
   );
 }
