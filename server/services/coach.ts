@@ -2,6 +2,7 @@ import type { CoachMessage, Profile } from '../../shared/types.ts';
 import { aiConfigured } from './aiSettings.ts';
 import { all, nowIso, one, run } from '../db.ts';
 import { complete } from './ai.ts';
+import { activityFacts } from './activity.ts';
 import { listBodyWeights } from './bodyWeight.ts';
 import { activeProgramId, loadProgram } from './programs.ts';
 import { detectStalls, getStats, historyDigest } from './stats.ts';
@@ -79,6 +80,9 @@ export async function trainingFacts(profile: Profile | null): Promise<string> {
   }
   const stallList = stalls.map((s) => `${s.name} (${T(`no progress in ${s.sessions} sessions`, `geen vooruitgang in ${s.sessions} trainingen`)})`).join(', ');
   lines.push(stalls.length ? T(`Stalling exercises: ${stallList}.`, `Stagnerende oefeningen: ${stallList}.`) : T('No stalling exercises.', 'Geen stagnerende oefeningen.'));
+  // Activity points outside the gym too (steps, cardio): numbers from the app, the AI only comments on them.
+  const activity = await activityFacts(lang);
+  if (activity) lines.push(activity);
   // Eating over the last two weeks, from Open Nutrilog when linked: context for the advice, never for the weights.
   const nutrition = await nutritionPhase();
   if (nutrition) {
@@ -97,6 +101,7 @@ async function systemPrompt(profile: Profile | null): Promise<string> {
 Rules:
 - Base every statement about the user's progress on the data below. If the data is insufficient, say so instead of guessing.
 - Nutrition (from Open Nutrilog, when shown) is context: use it to explain progress and recovery, never to change weights.
+- Activity points (when shown) are calculated by the app from MET values. You may advise on them (e.g. how to reach the weekly goal, recovery from extra cardio), but never calculate or correct points yourself.
 - You do not set training weights. Next-session weights are calculated by the app's progression engine from logged sets (double progression). Explain those recommendations when asked, but never invent different numbers.
 - If the program should change (exercise swaps, volume, split), say what you would change and why, and tell the user they can tap the button to adjust the program with this advice, so the app rebuilds it with that request.
 - Keep answers concise and structured for a phone screen: short paragraphs or a few bullets.

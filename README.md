@@ -11,6 +11,7 @@ A personal, self-hosted strength training app: AI-designed training programs, lo
 - [Configuration](#configuration)
 - [Backup, export and migration](#backup-export-and-migration)
 - [How progression works](#how-progression-works)
+- [How activity points work](#how-activity-points-work)
 - [Architecture](#architecture)
 
 ## What the app does
@@ -24,11 +25,12 @@ A personal, self-hosted strength training app: AI-designed training programs, lo
 - **Programs**: designed by the AI (for example full body A/B with supersets for 30-minute sessions), validated and repaired where needed. If the AI answer is unusable or there is no AI, a rule-based program is made. A program is a **block**: a number of rounds through its training days (A, B, C, …), counted in workouts rather than weeks. Train once a week or four times; the next workout is always the next day in the rotation, and the Today screen shows "Workout 7 of 18". The last round is a deload for intermediate and advanced lifters. The program page shows **how the program was built** (schedule, exercise choice, sets and reps for your goal, starting weights, progression, deload) and lets you **look ahead** through the whole block, with the planned weights and the next step per workout.
 - **Supersets**: for sessions of 45 minutes or less the app pairs exercises that do not get in each other's way (push with pull, legs with upper body). You do a set of one, straight away a set of the other, and then rest. They are labelled A1/A2, B1/B2 and so on.
 - **Logging a workout**: the Today screen shows the next training day. Weight and reps are prefilled, so it is one tap per set. RIR is optional. The rest timer starts by itself, with a beep and vibration. After the last set (or the round of a superset) you move on to the next exercise. Each exercise shows what you did last time.
-- **Offline first**: sets are stored on the phone first (IndexedDB) and synced as soon as there is a connection.
+- **Offline first**: sets and activities are stored on the phone first (IndexedDB) and synced as soon as there is a connection.
 - **Afterwards**: a summary with the advice for the next session per exercise, explained in plain language.
 - **AI coach**: a chat that gets your real training data. The coach may explain weights but never sets them. One button turns the coach's advice into an adjusted program.
 - **Body weight**: log your weight under Progress and follow it in a chart. The latest entry is your profile weight, so new starting weights use your current weight; editing the weight in the profile also logs it.
 - **Rest notifications**: turn them on under Profile → Notifications (per device). When you switch away from the app during a rest, the server sends a push notification when the rest is over; coming back cancels it and the app beeps as before. On iPhone and iPad this needs the app on the home screen.
+- **Activity points**: log other movement too (walking, cycling, running, …) and a daily step total, and follow your points against a weekly goal (700 by default) under **Activity** (from the card on the Today screen). A finished gym workout counts by itself. See [How activity points work](#how-activity-points-work).
 - **Statistics**: estimated 1RM per exercise, volume per week, sets per muscle group per week (recent versus the period before), personal records and stall detection.
 - **Data**: export as JSON (everything) and CSV (sets), import of a JSON export.
 - **Nutrition (optional)**: linked with [Open Nutrilog](https://github.com/x-real-ip/open-nutrilog), the coach and program design also see how you ate over the last two weeks (phase, deficit or surplus, protein per kg), a stall gets a note when a big deficit (over 20 % below maintenance) or little protein (under 1.6 g/kg) explains it, and the profile warns gently when your training goal and nutrition phase pull different ways. Data goes one way, from Open Nutrilog to here: your weight is then entered in Open Nutrilog and its weigh-ins arrive here (you can't log weight here while linked), and nothing is sent from here to Open Nutrilog; it only reads your workouts. Training weights never depend on any of this. Without the link, or when Open Nutrilog is down, everything works as before.
@@ -162,6 +164,33 @@ Weights are **never decided by the AI**. After every workout a deterministic eng
 
 The same exercise with the same rep range on different training days shares one progression. In a new program, exercises with history carry over the weight you built up; with a different rep range it is recalculated through an estimated 1RM. AI starting weights are capped around an estimate based on body weight and level.
 
+## How activity points work
+
+Next to the gym, the app counts all movement in **activity points**, proportional to the energy it takes:
+
+```
+points = MET × minutes / 3.5        (rounded per entry)
+steps  = steps / 100                (one total per day)
+```
+
+One point is one minute of walking at 3.5 MET, or about 100 steps: 10,000 steps are 100 points, and the default weekly goal of 700 points is about 10,000 steps a day. Some examples: 30 minutes of a strength circuit with supersets (5.8 MET) is 50 points, an hour of cycling to work (6.8 MET) 117.
+
+- **MET values** come from the [2024 Adult Compendium of Physical Activities](https://pacompendium.com) (Herrmann et al., *J Sport Health Sci* 2024). The app ships a selection of 33 activities with their Compendium code and value. As the Compendium asks, those values can't be changed and activities aren't merged; for anything missing you add your own activity with your own MET (1.0–20.0) under Profile → Activity points. Activity names stay in English in both languages, as in the Compendium.
+- **History stays put**: every entry keeps the MET it was logged with, so changing your own activity later doesn't change past points.
+- **Gym workouts** count by themselves: finishing a workout adds one entry, with the time between start and finish (at least 5, at most 180 minutes), as *Strength circuit with supersets* (5.8 MET) by default; pick another under Profile → Activity points. Forgot to finish in time? Set the real minutes on the entry; the app keeps them. Discarding the workout removes the entry.
+- **Steps**: one total per day; entering it again replaces it. Don't also log walking minutes for steps that are already in that total.
+- **Weeks** are ISO weeks, Monday to Sunday, in Europe/Amsterdam time, also around the switch to and from summer time.
+- **kcal** is shown as an estimate (gross, `MET × 3.5 × kg / 200` per minute) from your profile weight. It is for information only.
+- **Offline**: entries, edits and step totals are stored on the phone first and sent in order once there is a connection, like sets.
+- **Coach**: the AI coach sees this week's points per group (steps, cardio, strength, other), the goal and the four weeks before. It may advise on them, but the numbers always come from the app.
+- **Statistics**: Progress shows the points of the last 12 weeks against the goal.
+
+All calculations live in one module, `shared/activityPoints.ts`, used by the server and (for the preview before saving) the app.
+
+| Week overview | Logging | Today, statistics |
+|---|---|---|
+| ![Activity week overview](docs/screenshots/activity-week.png) | ![Log an activity](docs/screenshots/activity-log.png) | ![Today card](docs/screenshots/activity-today.png) ![12 weeks](docs/screenshots/activity-history.png) |
+
 ## Architecture
 
 ```
@@ -172,7 +201,7 @@ server/                   Fastify API (TypeScript, Node 22+), also serves the bu
   db.ts                   PostgreSQL pool, migrations with an advisory lock, query helpers
   auth.ts                 none / password / proxy / oidc, signed session cookie, allowlists
   i18n.ts                 English/Dutch server text, stored text in both languages
-  routes/                 core (health, auth, profile), programs, workouts, insights, data, settings
+  routes/                 core (health, auth, profile), programs, workouts, insights, data, settings, activity
   services/
     progression.ts        progressive overload engine
     programGenerator.ts   AI programs: prompt, validation, repair, retry, fallback
@@ -186,15 +215,17 @@ server/                   Fastify API (TypeScript, Node 22+), also serves the bu
     workouts.ts           starting a workout, saving sets (idempotent), finishing and advice
     stats.ts              statistics, stall detection, history for the AI
     coach.ts              AI coach with training context (and nutrition context when linked)
+    activity.ts           activity points: types, entries, steps, week summary, the link with workouts
     nutrilog.ts           the link with Open Nutrilog: status, nutrition facts, stall notes, goal clash
     dataExport.ts         JSON/CSV export and import (also the v1 format)
   data/free-exercise-db.json  the imported list, pinned to one commit of the fork
   scripts/importExercises.ts  npm run import:exercises [ref]: fetch the list again from the fork
   tests/                  node:test with embedded Postgres and a local OIDC provider
 shared/types.ts           types shared by server and frontend
+shared/activityPoints.ts  activity points, kcal and ISO weeks (Europe/Amsterdam): the one place they are calculated
 web/                      React + Vite PWA
   src/i18n.ts             UI language: t('English', 'Nederlands') in place
-  src/offlineStore.ts     IndexedDB queue for sets not yet on the server
+  src/offlineStore.ts     IndexedDB queues for sets and activity changes not yet on the server
 ```
 
 The app version is shown next to the logo on the Today screen and under Profile → About the app.

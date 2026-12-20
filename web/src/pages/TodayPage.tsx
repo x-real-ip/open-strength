@@ -2,7 +2,9 @@ import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api.ts';
 import { useInfo } from '../App.tsx';
+import { ActivityTodayCard } from '../components/ActivityCharts.tsx';
 import { ErrorState, Loading, toast, useLoad } from '../components/ui.tsx';
+import { withPending } from '../activity.ts';
 import { kg, relativeDay, repRange, supersetLabels, versionLabel } from '../format.ts';
 import { t } from '../i18n.ts';
 import { deloadPreview } from '../workoutMath.ts';
@@ -13,6 +15,9 @@ export default function TodayPage() {
   const { data, error, loading, reload } = useLoad(() => api.today());
   // Loaded after the page, never blocking it: notes from Open Nutrilog when the apps are linked.
   const nutrition = useLoad(() => api.linkedNutrition().catch(() => null));
+  // Also loaded after the page: the week's activity points.
+  const activity = useLoad(() => Promise.all([api.activitySummary(), api.activityTypes()]).catch(() => null));
+  const week = activity.data ? withPending(activity.data[0].summary, activity.data[1].types) : null;
   const [busy, setBusy] = useState(false);
 
   if (loading && !data) return <Loading />;
@@ -204,6 +209,12 @@ export default function TodayPage() {
               <div className="label">{t('to go', 'te gaan')}</div>
             </div>
           </div>
+        </section>
+      )}
+
+      {week && (
+        <section className="section">
+          <ActivityTodayCard total={week.total} goal={week.goal} pending={week.pendingCount} />
         </section>
       )}
 

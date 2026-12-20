@@ -1,4 +1,9 @@
 import type {
+  ActivityHistoryWeek,
+  ActivityLog,
+  ActivitySettings,
+  ActivityType,
+  ActivityWeekSummary,
   AiSettingsUpdate,
   AiSettingsView,
   AiUsageSummary,
@@ -22,7 +27,21 @@ import type {
   Workout,
   WorkoutSummary,
 } from '@shared/types.ts';
-import { deletePending, getPending, keyOf, pendingAll, putPending, type PendingSet } from './offlineStore.ts';
+import {
+  activityOpKey,
+  activityOpsAll,
+  deleteActivityOp,
+  deletePending,
+  getActivityOp,
+  getPending,
+  keyOf,
+  pendingAll,
+  putActivityOp,
+  putPending,
+  type ActivityEntryBody,
+  type ActivityOp,
+  type PendingSet,
+} from './offlineStore.ts';
 import { t } from './i18n.ts';
 
 export class ApiError extends Error {
@@ -105,7 +124,44 @@ export const api = {
   testAi: () => request<{ ok: true; reply: string; ms: number }>('POST', '/api/settings/ai/test'),
   usage: () => request<AiUsageSummary>('GET', '/api/usage'),
   linkedNutrition: () => request<LinkedNutrition>('GET', '/api/linked/nutrition'),
+
+  // Activity points. Reads fall back to the last copy on this device when offline; logging goes through the
+  // activity queue below.
+  activityTypes: (all = false) => cached(`types:${all}`, () => request<{ types: ActivityType[] }>('GET', `/api/activity-types${all ? '?all=true' : ''}`)),
+  createActivityType: (body: { name: string; category: string; met: number }) => request<{ type: ActivityType }>('POST', '/api/activity-types', body),
+  updateActivityType: (id: number, body: Partial<{ name: string; category: string; met: number; isActive: boolean }>) =>
+    request<{ type: ActivityType }>('PATCH', `/api/activity-types/${id}`, body),
+  activitySummary: (week?: string) =>
+    cached(`summary:${week ?? 'current'}`, () => request<{ summary: ActivityWeekSummary }>('GET', `/api/activity/summary${week ? `?week=${week}` : ''}`)),
+  activityHistory: (weeks = 12) => cached(`history:${weeks}`, () => request<{ weeks: ActivityHistoryWeek[] }>('GET', `/api/activity/history?weeks=${weeks}`)),
+  activitySettings: () => cached('settings', () => request<ActivitySettings>('GET', '/api/activity/settings')),
+  saveActivitySettings: (body: Partial<ActivitySettings>) => request<ActivitySettings>('PUT', '/api/activity/settings', body),
 };
+
+// Last good answer per activity read, so the activity screens open without a connection.
+const READ_CACHE_KEY = 'overload.activityCache';
+
+async function cached<T>(key: string, load: () => Promise<T>): Promise<T> {
+  let store: Record<string, unknown> = {};
+  try {
+    store = JSON.parse(localStorage.getItem(READ_CACHE_KEY) ?? '{}') ?? {};
+  } catch {
+    /* unreadable: start empty */
+  }
+  try {
+    const value = await load();
+    store[key] = value;
+    try {
+      localStorage.setItem(READ_CACHE_KEY, JSON.stringify(store));
+    } catch {
+      /* full or blocked: only the offline copy is missed */
+    }
+    return value;
+  } catch (err) {
+    if (err instanceof ApiError && err.status === 0 && key in store) return store[key] as T;
+    throw err;
+  }
+}
 
 // ---------------------------------------------------------------------------
 // Set sync queue. Logged sets are saved on the device first (IndexedDB, see
@@ -149,6 +205,101 @@ export function flushQueue(): Promise<void> {
   return flushing;
 }
 
+// ---------------------------------------------------------------------------
+// Activity queue: new entries, edits, deletes and step totals are saved on the device first and sent in order.
+
+let activitySeq = Date.now();
+const nextSeq = () => ++activitySeq;
+
+function newClientId(): string {
+  if (typeof crypto !== 'undefined' && 'randomUUID' in crypto) return crypto.randomUUID();
+  return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
+}
+
+/** An entry is either on the server (id) or only on this device so far (clientId). */
+export type ActivityRef = { id: number } | { clientId: string };
+
+export function activityPendingCount(): number {
+  return activityOpsAll().length;
+}
+
+export async function logActivity(body: ActivityEntryBody): Promise<void> {
+  await putActivityOp({ kind: 'create', seq: nextSeq(), clientId: newClientId(), body });
+  void flushActivity();
+}
+
+export async function editActivity(ref: ActivityRef, patch: Partial<ActivityEntryBody>): Promise<void> {
+  if ('clientId' in ref) {
+    const op = getActivityOp(`create:${ref.clientId}`);
+    if (op?.kind === 'create') await putActivityOp({ ...op, body: { ...op.body, ...patch } });
+  } else {
+    const prev = getActivityOp(`update:${ref.id}`);
+    await putActivityOp({ kind: 'update', seq: prev?.seq ?? nextSeq(), id: ref.id, body: { ...(prev?.kind === 'update' ? prev.body : {}), ...patch } });
+  }
+  void flushActivity();
+}
+
+export async function removeActivity(ref: ActivityRef): Promise<void> {
+  if ('clientId' in ref) {
+    await deleteActivityOp(`create:${ref.clientId}`);
+    return;
+  }
+  await deleteActivityOp(`update:${ref.id}`);
+  await putActivityOp({ kind: 'delete', seq: nextSeq(), id: ref.id });
+  void flushActivity();
+}
+
+export async function setSteps(date: string, steps: number): Promise<void> {
+  await putActivityOp({ kind: 'steps', seq: nextSeq(), date, steps });
+  void flushActivity();
+}
+
+function sendActivityOp(op: ActivityOp): Promise<{ entry?: ActivityLog }> {
+  switch (op.kind) {
+    case 'create':
+      return request('POST', '/api/activity-logs', { ...op.body, clientId: op.clientId });
+    case 'update':
+      return request('PATCH', `/api/activity-logs/${op.id}`, op.body);
+    case 'delete':
+      return request('DELETE', `/api/activity-logs/${op.id}`);
+    case 'steps':
+      return request('PUT', `/api/steps/${op.date}`, { steps: op.steps });
+  }
+}
+
+let flushingActivity: Promise<void> | null = null;
+
+export function flushActivity(): Promise<void> {
+  if (flushingActivity) return flushingActivity;
+  flushingActivity = (async () => {
+    let sent = false;
+    for (const op of activityOpsAll()) {
+      const key = activityOpKey(op);
+      try {
+        const res = await sendActivityOp(op);
+        sent = true;
+        const now = getActivityOp(key);
+        if (JSON.stringify(now) === JSON.stringify(op)) await deleteActivityOp(key);
+        else if (op.kind === 'create' && now?.kind === 'create' && res.entry) {
+          // Edited while it was on its way: the server has the first version, so send the edit as an update.
+          await deleteActivityOp(key);
+          await putActivityOp({ kind: 'update', seq: now.seq, id: res.entry.id, body: now.body });
+        }
+      } catch (err) {
+        if (err instanceof ApiError && err.status >= 400 && err.status < 500 && err.status !== 401) {
+          await deleteActivityOp(key); // rejected for good (e.g. already deleted)
+          continue;
+        }
+        break; // offline or server error: keep the rest in order, retry later
+      }
+    }
+    if (sent) window.dispatchEvent(new Event('open-strength:activity-synced'));
+  })().finally(() => {
+    flushingActivity = null;
+  });
+  return flushingActivity;
+}
+
 export async function queueSet(s: PendingSet): Promise<void> {
   await putPending(s);
   return flushQueue();
@@ -158,7 +309,11 @@ export function dropQueuedSet(workoutId: number, programExerciseId: number, setI
   void deletePending(keyOf({ workoutId, programExerciseId, setIndex }));
 }
 
-window.addEventListener('online', () => void flushQueue());
+window.addEventListener('online', () => {
+  void flushQueue();
+  void flushActivity();
+});
 setInterval(() => {
   if (pendingCount() > 0) void flushQueue();
+  if (activityPendingCount() > 0) void flushActivity();
 }, 15_000);

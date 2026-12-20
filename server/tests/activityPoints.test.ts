@@ -1,0 +1,119 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  calculateActivityPoints,
+  calculateStepPoints,
+  daysOf,
+  estimateKcal,
+  getWeekRange,
+  isoWeekOf,
+  isValidIsoWeek,
+  lastWeeks,
+  localDate,
+  pointsGroupOf,
+  summarizeWeek,
+  workoutDurationMinutes,
+} from '../../shared/activityPoints.ts';
+
+test('step points: 10,000 steps are 100 points', () => {
+  assert.equal(calculateStepPoints(10_000), 100);
+  assert.equal(calculateStepPoints(149), 1);
+  assert.equal(calculateStepPoints(150), 2);
+  assert.equal(calculateStepPoints(0), 0);
+  assert.equal(calculateStepPoints(-5), 0);
+});
+
+test('activity points: MET × minutes / 3.5, rounded per entry', () => {
+  assert.equal(calculateActivityPoints(3.5, 100), 100, '100 min 17160 walking, leisure');
+  assert.equal(calculateActivityPoints(5.8, 30), 50, '30 min 02055 strength circuit with supersets');
+  assert.equal(calculateActivityPoints(3.5, 30), 30, '30 min 02054 strength training, multiple exercises');
+  assert.equal(calculateActivityPoints(6.8, 60), 117, '60 min 01011 cycling, commute');
+  assert.equal(calculateActivityPoints(3.5, 1), 1, '1 point = 1 minute at 3.5 MET');
+  assert.equal(calculateActivityPoints(5.8, 0), 0);
+  assert.equal(calculateActivityPoints(0, 30), 0);
+});
+
+test('kcal: 30 min at 5.8 MET at 80 kg is 244 kcal; nothing without a weight', () => {
+  assert.equal(estimateKcal(5.8, 30, 80), 244);
+  assert.equal(estimateKcal(5.8, 30, null), null);
+  assert.equal(estimateKcal(5.8, 30, 0), null);
+});
+
+test('workout duration comes from start and finish, clamped to 5–180 minutes', () => {
+  assert.equal(workoutDurationMinutes('2026-12-14T18:00:00Z', '2026-12-14T18:52:20Z'), 52);
+  assert.equal(workoutDurationMinutes('2026-12-14T18:00:00Z', '2026-12-14T18:01:00Z'), 5);
+  assert.equal(workoutDurationMinutes('2026-12-14T18:00:00Z', '2026-12-15T09:00:00Z'), 180, 'forgot to finish');
+});
+
+test('categories map onto the week groups', () => {
+  assert.equal(pointsGroupOf('strength'), 'strength');
+  for (const c of ['walking', 'running', 'cycling', 'conditioning'] as const) assert.equal(pointsGroupOf(c), 'cardio');
+  assert.equal(pointsGroupOf('mobility'), 'other');
+  assert.equal(pointsGroupOf('other'), 'other');
+});
+
+test('weeks are ISO weeks, Monday to Sunday, in Amsterdam time', () => {
+  // Sunday 2026-12-13 23:30 and Monday 2026-12-14 00:30 in Amsterdam (CET, UTC+1).
+  const sunday = getWeekRange(new Date('2026-12-13T22:30:00Z'));
+  const monday = getWeekRange(new Date('2026-12-13T23:30:00Z'));
+  assert.equal(sunday.week, '2026-W50');
+  assert.equal(monday.week, '2026-W51');
+  assert.deepEqual(monday, { week: '2026-W51', start: '2026-12-14', end: '2026-12-20' });
+  // In UTC both instants are still Sunday: the time zone decides.
+  assert.equal(localDate('2026-12-13T23:30:00Z'), '2026-12-14');
+
+  assert.deepEqual(getWeekRange('2026-W52'), { week: '2026-W52', start: '2026-12-21', end: '2026-12-27' });
+  assert.deepEqual(getWeekRange('2026-12-27'), getWeekRange('2026-W52'));
+  assert.deepEqual(daysOf(getWeekRange('2026-W52')), ['2026-12-21', '2026-12-22', '2026-12-23', '2026-12-24', '2026-12-25', '2026-12-26', '2026-12-27']);
+});
+
+test('week boundaries hold around the summer and winter time changes', () => {
+  // Summer time starts Sunday 2026-03-29 (02:00 → 03:00): Sunday 23:30 CEST is 21:30 UTC.
+  assert.equal(getWeekRange(new Date('2026-03-29T21:30:00Z')).week, '2026-W13');
+  assert.equal(getWeekRange(new Date('2026-03-29T22:30:00Z')).week, '2026-W14');
+  // Winter time starts Sunday 2026-10-25 (03:00 → 02:00): Sunday 23:30 CET is 22:30 UTC.
+  assert.equal(getWeekRange(new Date('2026-10-25T22:30:00Z')).week, '2026-W43');
+  assert.equal(getWeekRange(new Date('2026-10-25T23:30:00Z')).week, '2026-W44');
+  // The night of the change itself stays on Sunday.
+  assert.equal(localDate('2026-10-25T00:30:00Z'), '2026-10-25');
+  assert.equal(localDate('2026-03-29T00:30:00Z'), '2026-03-29');
+});
+
+test('ISO week numbering across year ends, including week 53', () => {
+  assert.equal(isoWeekOf('2026-12-31'), '2026-W53');
+  assert.equal(isoWeekOf('2027-01-03'), '2026-W53');
+  assert.equal(isoWeekOf('2027-01-04'), '2027-W01');
+  assert.equal(isoWeekOf('2025-12-29'), '2026-W01');
+  assert.equal(isValidIsoWeek('2026-W53'), true);
+  assert.equal(isValidIsoWeek('2025-W53'), false);
+  assert.equal(isValidIsoWeek('2026-W00'), false);
+  assert.throws(() => getWeekRange('2025-W53'), RangeError);
+  assert.throws(() => getWeekRange('2026-02-30'), RangeError);
+});
+
+test('lastWeeks ends with the current week, oldest first', () => {
+  const weeks = lastWeeks(12, '2026-12-20');
+  assert.equal(weeks.length, 12);
+  assert.equal(weeks[11].week, '2026-W51');
+  assert.equal(weeks[0].week, '2026-W40');
+  assert.equal(lastWeeks(3, '2027-01-05').map((w) => w.week).join(','), '2026-W52,2026-W53,2027-W01');
+});
+
+test('a week adds up per day and per group; entries outside the week are left out', () => {
+  const range = getWeekRange('2026-W51');
+  const week = summarizeWeek(
+    range,
+    [
+      { performedOn: '2026-12-14', points: 50, category: 'strength' },
+      { performedOn: '2026-12-14', points: 117, category: 'cycling' },
+      { performedOn: '2026-12-20', points: 13, category: 'mobility' },
+      { performedOn: '2026-12-21', points: 999, category: 'running' },
+    ],
+    [{ date: '2026-12-15', points: 100 }],
+  );
+  assert.equal(week.total, 280);
+  assert.deepEqual(week.byGroup, { steps: 100, cardio: 117, strength: 50, other: 13 });
+  assert.equal(week.days.length, 7);
+  assert.deepEqual(week.days[0], { date: '2026-12-14', total: 167, byGroup: { steps: 0, cardio: 117, strength: 50, other: 0 } });
+  assert.equal(week.days[6].total, 13);
+});

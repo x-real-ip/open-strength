@@ -85,6 +85,22 @@ Working agreements for this repository (Open Strength; called Overload until the
   needs unit tests in `server/tests/`. Keep the spec example green: 12/11/10 at 40 kg with
   8–12 reps → stay at 40 kg, aim for 12/12/11.
 
+## Activity points
+
+- `points = MET × minutes / 3.5` (rounded per entry), steps `/ 100`; weekly goal 700 by default. Every calculation
+  (points, kcal, ISO weeks in Europe/Amsterdam) lives in `shared/activityPoints.ts`, with tests in
+  `server/tests/activityPoints.test.ts`. The server stores what it returns; the PWA uses it only for the preview and
+  for queued entries. The UI and the AI never calculate points another way: the coach gets numbers via `activityFacts`.
+- MET values come from the 2024 Adult Compendium of Physical Activities (Herrmann et al., J Sport Health Sci 2024,
+  pacompendium.com), seeded by `COMPENDIUM_2024_SEED` in `server/db.ts`. Compendium types are read-only (the API
+  answers 403); don't change their values or merge activities. Corrections or additions go in a new migration that
+  upserts on `compendium_code` and leaves `source = 'custom'` alone. Keep the credit under Profile → About the app.
+- Entries keep `met_snapshot`, so later changes to a type never change history.
+- A finished workout adds one entry (`workout_session_id` is unique, ON DELETE CASCADE) in the same transaction
+  (`syncWorkoutActivity`); duration 5–180 min; a duration changed by hand (`duration_overridden`) is kept.
+- Activity changes from the PWA go through the `pendingActivity` store (IndexedDB `overload`, version 2) with a
+  client id per new entry; don't rename the store or the database.
+
 ## Open Nutrilog (optional link)
 
 - Nutrition from Open Nutrilog is **context only**: the coach, program design, stall notes and a goal-clash note. It

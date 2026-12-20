@@ -4,6 +4,7 @@ import { all, nowIso, one, run, tx } from '../db.ts';
 import { encode, formatKg, langOf, pick, loc, UserError } from '../i18n.ts';
 import { exerciseName, getExercise, localizeExercise } from './exercises.ts';
 import { evaluateProgression } from './progression.ts';
+import { syncWorkoutActivity } from './activity.ts';
 import { activeProgramId, lastSessionSets, loadProgram } from './programs.ts';
 import { detectStalls } from './stats.ts';
 import { e1rm, floorToStep } from './weights.ts';
@@ -265,6 +266,8 @@ export async function finishWorkout(id: number, profile: Profile | null): Promis
       await saveOutcome(result.decision, result.nextWeight, result.repTargets, encode(result.reason));
     }
     await run("UPDATE workouts SET status = 'completed', finished_at = $1 WHERE id = $2", [ts, id], c);
+    // The workout also counts as activity points: one entry, linked to this workout.
+    await syncWorkoutActivity(id, c);
   });
 
   return getSummary(id, profile);

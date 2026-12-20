@@ -5,6 +5,9 @@ import { api } from '../api.ts';
 import { useInfo, useRefreshInfo, useSetLanguage } from '../App.tsx';
 import { ErrorState, Loading, toast, useLoad } from '../components/ui.tsx';
 import { versionLabel } from '../format.ts';
+import { ACTIVITY_CATEGORIES, CUSTOM_MET_MAX, CUSTOM_MET_MIN, type ActivityCategory } from '@shared/activityPoints.ts';
+import type { ActivityType } from '@shared/types.ts';
+import { categoryName } from '../activity.ts';
 import { decimal, getLang, t } from '../i18n.ts';
 import { disableNotifications, enableNotifications, notificationsOn, pushSupport } from '../notifications.ts';
 
@@ -325,6 +328,7 @@ export default function ProfilePage() {
         )}
       </section>
 
+      {!isNew && <ActivitySettingsSection />}
       {!isNew && <NutritionSection />}
       {!isNew && <NotificationsSection />}
       {!isNew && <DataSection />}
@@ -510,6 +514,12 @@ function AboutSection() {
         <div>
           {t('Version', 'Versie')} {versionLabel(info.version)}
         </div>
+        <div>
+          {t('MET values', 'MET-waarden')}: 2024 Adult Compendium of Physical Activities (Herrmann et al., J Sport Health Sci 2024),{' '}
+          <a href="https://pacompendium.com" target="_blank" rel="noreferrer">
+            pacompendium.com
+          </a>
+        </div>
       </div>
       {info.authMode !== 'none' && (
         <button
@@ -523,5 +533,182 @@ function AboutSection() {
         </button>
       )}
     </section>
+  );
+}
+
+/** Weekly points goal, the activity a gym workout counts as, and the user's own activities. */
+function ActivitySettingsSection() {
+  const { data, setData } = useLoad(() => Promise.all([api.activitySettings(), api.activityTypes(true)]));
+  const [goal, setGoal] = useState('');
+  const [editing, setEditing] = useState<ActivityType | 'new' | null>(null);
+  if (!data) return null;
+  const [settings, { types }] = data;
+  const active = types.filter((ty) => ty.isActive);
+  const custom = types.filter((ty) => ty.source === 'custom');
+
+  const save = async (update: Parameters<typeof api.saveActivitySettings>[0]) => {
+    try {
+      const next = await api.saveActivitySettings(update);
+      setData([next, { types }]);
+      toast(t('Saved', 'Opgeslagen'));
+    } catch (e) {
+      toast((e as Error).message);
+    }
+  };
+
+  const reloadTypes = async () => setData([settings, await api.activityTypes(true)]);
+
+  return (
+    <section className="section stack" id="activity">
+      <h2>{t('Activity points', 'Bewegingspunten')}</h2>
+      <form
+        className="field"
+        onSubmit={(e) => {
+          e.preventDefault();
+          const n = parseInt(goal, 10);
+          if (Number.isInteger(n)) void save({ weeklyPointsGoal: n }).then(() => setGoal(''));
+        }}
+      >
+        <span>{t('Weekly goal (points)', 'Weekdoel (punten)')}</span>
+        <div className="row" style={{ gap: 8 }}>
+          <input
+            className="input num"
+            type="number"
+            inputMode="numeric"
+            min={50}
+            max={10000}
+            placeholder={String(settings.weeklyPointsGoal)}
+            value={goal}
+            onChange={(e) => setGoal(e.target.value)}
+            style={{ flex: 1 }}
+          />
+          <button className="btn" disabled={!goal}>
+            {t('Save', 'Opslaan')}
+          </button>
+        </div>
+      </form>
+      <p className="faint small" style={{ margin: 0 }}>
+        {t('700 points is about 10,000 steps a day.', '700 punten is ongeveer 10.000 stappen per dag.')}
+      </p>
+
+      <label className="field">
+        <span>{t('A finished gym workout counts as', 'Een afgeronde krachttraining telt als')}</span>
+        <select className="select" value={settings.defaultWorkoutActivityTypeId} onChange={(e) => void save({ defaultWorkoutActivityTypeId: Number(e.target.value) })}>
+          {ACTIVITY_CATEGORIES.map((c) => {
+            const items = active.filter((ty) => ty.category === c);
+            return items.length ? (
+              <optgroup key={c} label={categoryName(c)}>
+                {items.map((ty) => (
+                  <option key={ty.id} value={ty.id}>
+                    {ty.name} ({decimal(ty.met.toFixed(1))} MET)
+                  </option>
+                ))}
+              </optgroup>
+            ) : null;
+          })}
+        </select>
+      </label>
+
+      <div className="spread">
+        <h3>{t('Own activities', 'Eigen activiteiten')}</h3>
+        <button className="link-btn small" onClick={() => setEditing('new')}>
+          {t('Add', 'Toevoegen')}
+        </button>
+      </div>
+      {custom.length === 0 && editing !== 'new' && (
+        <p className="faint small" style={{ margin: 0 }}>
+          {t('Missing an activity? Add it with your own MET value. Compendium values stay as published.', 'Mis je een activiteit? Voeg hem toe met een eigen MET-waarde. Waarden uit het Compendium blijven zoals gepubliceerd.')}
+        </p>
+      )}
+      {custom.length > 0 && (
+        <div className="list">
+          {custom.map((ty) => (
+            <button key={ty.id} className={`list-row${ty.isActive ? '' : ' unavailable'}`} onClick={() => setEditing(ty)}>
+              <div className="grow">
+                <div className="title">{ty.name}</div>
+                <div className="sub">
+                  {categoryName(ty.category)} · {decimal(ty.met.toFixed(1))} MET{ty.isActive ? '' : ` · ${t('hidden', 'verborgen')}`}
+                </div>
+              </div>
+            </button>
+          ))}
+        </div>
+      )}
+      {editing && (
+        <CustomActivityForm
+          key={editing === 'new' ? 'new' : editing.id}
+          type={editing === 'new' ? null : editing}
+          onDone={() => {
+            setEditing(null);
+            void reloadTypes();
+          }}
+        />
+      )}
+    </section>
+  );
+}
+
+function CustomActivityForm({ type, onDone }: { type: ActivityType | null; onDone: () => void }) {
+  const [name, setName] = useState(type?.name ?? '');
+  const [category, setCategory] = useState<ActivityCategory>(type?.category ?? 'other');
+  const [met, setMet] = useState(type ? String(type.met) : '');
+  const value = parseFloat(met.replace(',', '.'));
+  const valid = name.trim().length > 0 && Number.isFinite(value) && value >= CUSTOM_MET_MIN && value <= CUSTOM_MET_MAX;
+
+  const submit = async () => {
+    try {
+      if (type) await api.updateActivityType(type.id, { name: name.trim(), category, met: value });
+      else await api.createActivityType({ name: name.trim(), category, met: value });
+      toast(t('Saved', 'Opgeslagen'));
+      onDone();
+    } catch (e) {
+      toast((e as Error).message);
+    }
+  };
+
+  const toggle = async () => {
+    await api.updateActivityType(type!.id, { isActive: !type!.isActive });
+    onDone();
+  };
+
+  return (
+    <div className="panel stack">
+      <label className="field">
+        <span>{t('Name', 'Naam')}</span>
+        <input className="input" maxLength={80} value={name} onChange={(e) => setName(e.target.value)} />
+      </label>
+      <div className="grid-2">
+        <label className="field">
+          <span>{t('Category', 'Categorie')}</span>
+          <select className="select" value={category} onChange={(e) => setCategory(e.target.value as ActivityCategory)}>
+            {ACTIVITY_CATEGORIES.map((c) => (
+              <option key={c} value={c}>
+                {categoryName(c)}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="field">
+          <span>MET ({decimal(CUSTOM_MET_MIN.toFixed(1))}–{decimal(CUSTOM_MET_MAX.toFixed(1))})</span>
+          <input className="input num" inputMode="decimal" value={met} onChange={(e) => setMet(e.target.value)} />
+        </label>
+      </div>
+      <p className="faint small" style={{ margin: 0 }}>
+        {t('Changing the MET later keeps the points already logged.', 'Als je de MET later wijzigt, blijven al gelogde punten gelijk.')}
+      </p>
+      <div className="row">
+        <button className="btn primary" style={{ flex: 1 }} disabled={!valid} onClick={() => void submit()}>
+          {type ? t('Save', 'Opslaan') : t('Add activity', 'Activiteit toevoegen')}
+        </button>
+        {type && (
+          <button className="btn" onClick={() => void toggle()}>
+            {type.isActive ? t('Hide', 'Verbergen') : t('Show', 'Tonen')}
+          </button>
+        )}
+        <button className="btn ghost" onClick={onDone}>
+          {t('Cancel', 'Annuleren')}
+        </button>
+      </div>
+    </div>
   );
 }

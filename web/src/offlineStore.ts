@@ -18,6 +18,8 @@ const DB_NAME = 'overload';
 const STORE = 'pendingSets';
 /** Where 1.1 kept the queue, and the fallback when IndexedDB is unavailable. */
 const LOCAL_KEY = 'overload.pendingSets';
+const ACTIVITY_STORE = 'pendingActivity';
+const ACTIVITY_LOCAL_KEY = 'overload.pendingActivity';
 
 export const keyOf = (s: Pick<PendingSet, 'workoutId' | 'programExerciseId' | 'setIndex'>) => `${s.workoutId}:${s.programExerciseId}:${s.setIndex}`;
 
@@ -26,18 +28,21 @@ let db: IDBDatabase | null = null;
 
 function openDb(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
-    const req = indexedDB.open(DB_NAME, 1);
-    req.onupgradeneeded = () => req.result.createObjectStore(STORE);
+    // Version 2 adds the activity queue; the sets store and its contents stay as they are.
+    const req = indexedDB.open(DB_NAME, 2);
+    req.onupgradeneeded = () => {
+      for (const name of [STORE, ACTIVITY_STORE]) if (!req.result.objectStoreNames.contains(name)) req.result.createObjectStore(name);
+    };
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error);
     req.onblocked = () => reject(new Error('IndexedDB blocked'));
   });
 }
 
-function idb<T>(mode: IDBTransactionMode, fn: (store: IDBObjectStore) => IDBRequest<T>): Promise<T> {
+function idb<T>(mode: IDBTransactionMode, fn: (store: IDBObjectStore) => IDBRequest<T>, storeName: string = STORE): Promise<T> {
   return new Promise((resolve, reject) => {
-    const tx = db!.transaction(STORE, mode);
-    const req = fn(tx.objectStore(STORE));
+    const tx = db!.transaction(storeName, mode);
+    const req = fn(tx.objectStore(storeName));
     tx.oncomplete = () => resolve(req.result);
     tx.onerror = () => reject(tx.error);
     tx.onabort = () => reject(tx.error);
@@ -71,6 +76,9 @@ export async function initOfflineStore(): Promise<void> {
     const keys = await idb('readonly', (s) => s.getAllKeys());
     const values = await idb('readonly', (s) => s.getAll());
     keys.forEach((k, i) => cache.set(String(k), values[i] as PendingSet));
+    const activityKeys = await idb('readonly', (s) => s.getAllKeys(), ACTIVITY_STORE);
+    const activityValues = await idb('readonly', (s) => s.getAll(), ACTIVITY_STORE);
+    activityKeys.forEach((k, i) => activityCache.set(String(k), activityValues[i] as ActivityOp));
   } catch {
     db = null;
   }
@@ -86,7 +94,10 @@ export async function initOfflineStore(): Promise<void> {
       /* keep the localStorage copy; it is read again next start */
     }
   }
+  // Without IndexedDB, the activity queue lives in localStorage.
+  if (!db) for (const [key, op] of Object.entries(readLocalActivity())) activityCache.set(key, op);
   announce();
+  announceActivity();
 }
 
 export function pendingAll(): PendingSet[] {
@@ -124,4 +135,84 @@ export async function deletePending(key: string): Promise<void> {
     }
   }
   writeLocal();
+}
+
+// ---------------------------------------------------------------------------
+// Activity changes made on this device and not yet confirmed by the server, in the order they were made.
+// A new entry carries a client id, so sending it twice stores it once.
+
+export interface ActivityEntryBody {
+  activityTypeId: number;
+  performedOn: string;
+  durationMin: number;
+  note?: string;
+}
+
+export type ActivityOp =
+  | { kind: 'create'; seq: number; clientId: string; body: ActivityEntryBody }
+  | { kind: 'update'; seq: number; id: number; body: Partial<ActivityEntryBody> }
+  | { kind: 'delete'; seq: number; id: number }
+  | { kind: 'steps'; seq: number; date: string; steps: number };
+
+export const activityOpKey = (op: ActivityOp) =>
+  op.kind === 'create' ? `create:${op.clientId}` : op.kind === 'steps' ? `steps:${op.date}` : `${op.kind}:${op.id}`;
+
+const activityCache = new Map<string, ActivityOp>();
+
+function readLocalActivity(): Record<string, ActivityOp> {
+  try {
+    return JSON.parse(localStorage.getItem(ACTIVITY_LOCAL_KEY) ?? '{}') ?? {};
+  } catch {
+    return {};
+  }
+}
+
+function writeLocalActivity() {
+  try {
+    localStorage.setItem(ACTIVITY_LOCAL_KEY, JSON.stringify(Object.fromEntries(activityCache)));
+  } catch {
+    /* storage unavailable: the change stays in memory and the request is still attempted */
+  }
+}
+
+function announceActivity() {
+  window.dispatchEvent(new CustomEvent('open-strength:activity-queue', { detail: activityCache.size }));
+}
+
+/** Pending activity changes, oldest first. */
+export function activityOpsAll(): ActivityOp[] {
+  return [...activityCache.values()].sort((a, b) => a.seq - b.seq);
+}
+
+export function getActivityOp(key: string): ActivityOp | undefined {
+  return activityCache.get(key);
+}
+
+export async function putActivityOp(op: ActivityOp): Promise<void> {
+  const key = activityOpKey(op);
+  activityCache.set(key, op);
+  announceActivity();
+  if (db) {
+    try {
+      await idb('readwrite', (st) => st.put(op, key), ACTIVITY_STORE);
+      return;
+    } catch {
+      /* fall through to localStorage */
+    }
+  }
+  writeLocalActivity();
+}
+
+export async function deleteActivityOp(key: string): Promise<void> {
+  if (!activityCache.delete(key)) return;
+  announceActivity();
+  if (db) {
+    try {
+      await idb('readwrite', (st) => st.delete(key), ACTIVITY_STORE);
+      return;
+    } catch {
+      /* fall through to localStorage */
+    }
+  }
+  writeLocalActivity();
 }

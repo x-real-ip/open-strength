@@ -16,6 +16,7 @@ import { settingsRoutes } from './routes/settings.ts';
 import { bodyRoutes } from './routes/body.ts';
 import { workoutRoutes } from './routes/workouts.ts';
 import { integrationRoutes } from './routes/integration.ts';
+import { activityRoutes } from './routes/activity.ts';
 
 export async function buildApp(opts: { logger?: boolean | { level: string } } = {}) {
   const app = Fastify({ logger: opts.logger ?? false, trustProxy: true, bodyLimit: 2 * 1024 * 1024 });
@@ -44,6 +45,7 @@ export async function buildApp(opts: { logger?: boolean | { level: string } } = 
   await app.register(settingsRoutes);
   await app.register(bodyRoutes);
   await app.register(integrationRoutes);
+  await app.register(activityRoutes);
 
   // Serve the built PWA with an SPA fallback.
   if (fs.existsSync(path.join(config.webDir, 'index.html'))) {

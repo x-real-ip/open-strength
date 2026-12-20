@@ -68,6 +68,30 @@ for (const lang of ['en', 'nl'] as const) {
     await page.getByRole('link', { name: T('Done', 'Klaar') }).click();
     await expect(page.getByText(T('Workout 2 of 12', 'Training 2 van 12'))).toBeVisible();
 
+    // The finished workout counts as activity: 5 min (the minimum) of a strength circuit at 5.8 MET is 8 points.
+    await page.getByRole('link', { name: T('Activity this week', 'Beweging deze week') }).click();
+    await expect(page).toHaveURL(/\/activity$/);
+    await expect(page.getByRole('heading', { level: 1, name: T('Activity', 'Beweging') })).toBeVisible();
+    await expect(page.getByRole('button', { name: /Strength circuit with supersets/ })).toContainText('Gym');
+
+    // Log an activity: pick it, tap 60 minutes, see the points before saving.
+    await page.getByRole('button', { name: T('Log activity', 'Activiteit loggen') }).click();
+    await page.getByRole('searchbox', { name: T('Search activities', 'Zoek activiteiten') }).fill('commute');
+    await page.getByRole('button', { name: /Cycling, commute/ }).click();
+    await page.getByRole('button', { name: '60', exact: true }).click();
+    await expect(page.locator('.act-preview')).toContainText(T('117 points', '117 punten'));
+    await expect(page.locator('.act-preview')).toContainText(T('estimate, gross', 'schatting, bruto'));
+    await page.getByRole('button', { name: T('Save activity', 'Activiteit opslaan') }).click();
+    // The sheet closes once the entry is stored on the device.
+    await expect(page.getByRole('dialog')).toBeHidden();
+    await expect(page.locator('.list').getByRole('button', { name: /Cycling, commute/ })).toContainText('117');
+
+    // Steps for today: 10,000 steps are 100 points.
+    await page.getByLabel(T('Step total for the day', 'Stappentotaal van de dag')).fill('10000');
+    await page.getByRole('button', { name: T('Save steps', 'Stappen opslaan') }).click();
+    await expect(page.locator('.week-ring-label')).toContainText('225');
+    await expect(page.getByText(T('475 to go', 'Nog 475'))).toBeVisible();
+
     // Without Open Nutrilog configured the profile says so, and nothing else changes.
     await page.goto('/profile');
     await expect(page.getByText(T('Nutrition: not linked', 'Voeding: niet gekoppeld'))).toBeVisible();
