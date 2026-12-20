@@ -182,3 +182,21 @@ export function ActivityHistoryChart({ weeks }: { weeks: ActivityHistoryWeek[] }
     </section>
   );
 }
+
+/** Weeks in a row with the goal reached; the week in progress adds one once its goal is reached. */
+export function Streak({ before: sent, total, goal }: { before: number | undefined; total: number; goal: number }) {
+  // A summary cached on the device before streaks existed has none.
+  const before = sent ?? 0;
+  const reached = total >= goal;
+  const n = before + (reached ? 1 : 0);
+  if (n === 0) return null;
+  const weeks = (k: number) => (k === 1 ? t('1 week', '1 week') : t(`${k} weeks`, `${k} weken`));
+  return (
+    <div className="streak small">
+      <span className={`streak-dot${reached ? ' done' : ''}`} aria-hidden="true" />
+      {reached
+        ? t(`Streak: ${weeks(n)} in a row`, `Reeks: ${weeks(n)} op rij`)
+        : t(`Streak: ${weeks(before)}. Reach the goal to make it ${before + 1}.`, `Reeks: ${weeks(before)}. Haal je doel voor ${before + 1}.`)}
+    </div>
+  );
+}

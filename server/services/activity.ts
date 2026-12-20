@@ -1,12 +1,14 @@
 // Activity points: logged activities, daily steps, the week summary and the link with gym workouts.
 // Every number of points comes from shared/activityPoints.ts; this file only stores and adds them up.
 import {
+  addDays,
   calculateActivityPoints,
   calculateStepPoints,
   DEFAULT_WEEKLY_POINTS_GOAL,
   DEFAULT_WORKOUT_COMPENDIUM_CODE,
   estimateKcal,
   getWeekRange,
+  goalStreak,
   isoWeekOf,
   lastWeeks,
   localDate,
@@ -217,11 +219,20 @@ async function listSteps(start: string, end: string): Promise<DailySteps[]> {
 
 // --- Week summary and history ---
 
+/** How far back a streak is counted. */
+const STREAK_WEEKS = 104;
+
 export async function weekSummary(week: string | Date = new Date()): Promise<ActivityWeekSummary> {
   const range = getWeekRange(week);
-  const [entries, steps, settings, weight] = await Promise.all([listLogs(range), listSteps(range.start, range.end), getActivitySettings(), bodyWeightKg()]);
+  const [entries, steps, settings, weight, before] = await Promise.all([
+    listLogs(range),
+    listSteps(range.start, range.end),
+    getActivitySettings(),
+    bodyWeightKg(),
+    weekHistory(STREAK_WEEKS, addDays(range.start, -7)),
+  ]);
   const { total, byGroup, days } = summarizeWeek(range, entries, steps);
-  return { ...range, goal: settings.weeklyPointsGoal, total, byGroup, days, entries, steps, bodyWeightKg: weight };
+  return { ...range, goal: settings.weeklyPointsGoal, total, byGroup, days, entries, steps, bodyWeightKg: weight, streakBefore: goalStreak(before) };
 }
 
 /** Points per week, oldest first, ending with the current week. */
@@ -298,7 +309,8 @@ export async function activityFacts(lang: 'en' | 'nl', now: Date = new Date()): 
   const weeks = previous.map((w) => `${w.week} ${w.points}`).join(', ');
   const today = localDate(now);
   const daysLeft = Math.max(0, (Date.parse(summary.end) - Date.parse(today)) / 86_400_000);
+  const streak = summary.streakBefore;
   return lang === 'nl'
-    ? `Bewegingspunten (MET-minuten / 3,5; 100 punten ≈ 10.000 stappen): deze week (${summary.week}, nog ${daysLeft} dagen) ${summary.total} van het weekdoel ${summary.goal}${parts ? ` (${parts})` : ''}. Vorige 4 weken, oudste eerst: ${weeks}.`
-    : `Activity points (MET minutes / 3.5; 100 points ≈ 10,000 steps): this week (${summary.week}, ${daysLeft} days left) ${summary.total} of the weekly goal ${summary.goal}${parts ? ` (${parts})` : ''}. Previous 4 weeks, oldest first: ${weeks}.`;
+    ? `Bewegingspunten (MET-minuten / 3,5; 100 punten ≈ 10.000 stappen): deze week (${summary.week}, nog ${daysLeft} dagen) ${summary.total} van het weekdoel ${summary.goal}${parts ? ` (${parts})` : ''}. Vorige 4 weken, oudste eerst: ${weeks}. Weekdoel ${streak} week/weken op rij gehaald vóór deze week.`
+    : `Activity points (MET minutes / 3.5; 100 points ≈ 10,000 steps): this week (${summary.week}, ${daysLeft} days left) ${summary.total} of the weekly goal ${summary.goal}${parts ? ` (${parts})` : ''}. Previous 4 weeks, oldest first: ${weeks}. Weekly goal reached ${streak} week(s) in a row before this week.`;
 }

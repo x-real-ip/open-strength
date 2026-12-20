@@ -138,6 +138,16 @@ export function lastWeeks(count: number, now: string | Date = new Date()): WeekR
   return Array.from({ length: count }, (_, i) => getWeekRange(addDays(current.start, -7 * (count - 1 - i))));
 }
 
+/**
+ * How many weeks in a row the goal was reached, counted back from the last week in the list (oldest first).
+ * The week in progress goes in separately: it adds one once its goal is reached, and never breaks the streak.
+ */
+export function goalStreak(weeksBefore: { points: number; goal: number }[], current?: { points: number; goal: number }): number {
+  let streak = 0;
+  for (let i = weeksBefore.length - 1; i >= 0 && weeksBefore[i].points >= weeksBefore[i].goal; i--) streak++;
+  return current && current.points >= current.goal ? streak + 1 : streak;
+}
+
 /** The seven dates of a week, Monday first. */
 export function daysOf(range: WeekRange): string[] {
   return Array.from({ length: 7 }, (_, i) => addDays(range.start, i));

@@ -496,6 +496,8 @@ export interface ActivityWeekSummary {
   steps: DailySteps[];
   /** Profile weight used for kcal, if any. */
   bodyWeightKg: number | null;
+  /** Weeks in a row with the goal reached, right before this week (this week itself not counted). */
+  streakBefore: number;
 }
 
 export interface ActivityHistoryWeek {
