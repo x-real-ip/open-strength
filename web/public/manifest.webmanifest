@@ -1,7 +1,7 @@
 {
   "name": "Open Strength",
   "short_name": "Open Strength",
-  "description": "Personal strength training with automatic progressive overload",
+  "description": "Personal movement and strength app: activity points against a weekly goal, and strength training with automatic progressive overload",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

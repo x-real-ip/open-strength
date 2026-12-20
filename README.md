@@ -1,6 +1,6 @@
 # Open Strength
 
-A personal, self-hosted strength training app: AI-designed training programs, logging with one tap per set, and automatic progressive overload based on what you actually trained. Mobile-first and fine in a desktop browser (sidebar from 900 px), dark theme, installable as a PWA. Runs in the homelab cluster with PostgreSQL (CloudNativePG) and is deployed through [`x-real-ip/gitops`](https://github.com/x-real-ip/gitops).
+A personal, self-hosted movement and strength app. The main goal is moving enough every week: walking, cycling, steps, gym workouts and anything else earn activity points (from MET values) towards a weekly goal. Strength training is one part of that, with AI-designed programs, logging with one tap per set, and automatic progressive overload based on what you actually trained. Mobile-first and fine in a desktop browser (sidebar from 900 px), dark theme, installable as a PWA. Runs in the homelab cluster with PostgreSQL (CloudNativePG) and is deployed through [`x-real-ip/gitops`](https://github.com/x-real-ip/gitops).
 
 ## Contents
 
@@ -182,7 +182,8 @@ One point is one minute of walking at 3.5 MET, or about 100 steps: 10,000 steps 
 - **Weeks** are ISO weeks, Monday to Sunday, in Europe/Amsterdam time, also around the switch to and from summer time.
 - **kcal** is shown as an estimate (gross, `MET × 3.5 × kg / 200` per minute) from your profile weight. It is for information only.
 - **Offline**: entries, edits and step totals are stored on the phone first and sent in order once there is a connection, like sets.
-- **Coach**: the AI coach sees this week's points per group (steps, cardio, strength, other), the goal and the four weeks before. It may advise on them, but the numbers always come from the app.
+- **Coach**: the AI coach is a movement and strength coach. Its first facts are this week's points per group (steps, cardio, strength, other), the goal and the four weeks before; gym progress follows. It advises on how to reach the goal, but the numbers always come from the app.
+- **Profile**: the weekly goal and your own activities come first under Profile, and work without a strength profile.
 - **Statistics**: Week shows the points of the last 12 weeks against the goal.
 - **One tap**: Today offers the activity + duration pairs you logged by hand most recently (`GET /api/activity/shortcuts`); a tap logs it again for today.
 

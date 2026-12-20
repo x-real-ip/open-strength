@@ -185,6 +185,9 @@ export default function ProfilePage() {
         </div>
       </section>
 
+      {/* Movement first: the weekly goal works without a strength profile too. */}
+      <ActivitySettingsSection />
+
       <section className="section stack">
         <h2>{t('About you', 'Over jou')}</h2>
         <label className="field">
@@ -328,7 +331,6 @@ export default function ProfilePage() {
         )}
       </section>
 
-      {!isNew && <ActivitySettingsSection />}
       {!isNew && <NutritionSection />}
       {!isNew && <NotificationsSection />}
       {!isNew && <DataSection />}
