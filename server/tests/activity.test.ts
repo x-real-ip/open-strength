@@ -200,6 +200,10 @@ test('week summary and 12-week history add up stored points against the goal', a
   const facts = await activityFacts('en');
   assert.match(facts!, /200 of the weekly goal 700 \(steps 100, cardio 100\)/);
   assert.match(facts!, new RegExp(`${lastWeek.week} 30`));
+  // Without AI the coach answers with the facts; movement comes before the gym.
+  const answer = (await call('POST', '/api/coach/messages', { content: 'How is my week?' })).body.messages[1].content as string;
+  assert.ok(answer.indexOf('Activity points') < answer.indexOf('Completed workouts'), 'activity points are the first fact');
+  await call('DELETE', '/api/coach/messages');
 
   await call('DELETE', `/api/activity-logs/${walk.id}`);
   await call('PUT', `/api/steps/${monday}`, { steps: 0 });

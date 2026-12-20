@@ -7,6 +7,8 @@ import { ErrorState, Loading, toast, useLoad } from '../components/ui.tsx';
 import { t } from '../i18n.ts';
 
 const prompts = () => [
+  t('How do I reach my weekly goal?', 'Hoe haal ik mijn weekdoel?'),
+  t('How was my week?', 'Hoe was mijn week?'),
   t('Analyse my progress', 'Analyseer mijn voortgang'),
   t('Which exercises are stalling and what should I change?', 'Welke oefeningen stagneren en wat moet ik veranderen?'),
   t('Am I training enough for my goal?', 'Train ik genoeg voor mijn doel?'),
@@ -102,19 +104,19 @@ export default function CoachPage() {
         <div className="panel stack" style={{ marginBottom: 16 }}>
           <p style={{ margin: 0 }}>
             {t(
-              'Ask about your progress, plateaus, recovery or your program. The answers are based on the workouts you have logged.',
-              'Vraag naar je voortgang, plateaus, herstel of je programma. De antwoorden zijn gebaseerd op de trainingen die je hebt gelogd.',
+              'Ask how to reach your weekly goal, how your week went, or about your gym progress, plateaus, recovery and program. The answers are based on what you have logged.',
+              'Vraag hoe je je weekdoel haalt, hoe je week ging, of naar je voortgang in de gym, plateaus, herstel en je programma. De antwoorden zijn gebaseerd op wat je hebt gelogd.',
             )}
           </p>
           <p className="faint small" style={{ margin: 0 }}>
             {t(
-              'The coach explains weights but never changes them; your next weights always come from your logged sets.',
-              'De coach legt gewichten uit maar verandert ze nooit; je volgende gewichten komen altijd uit je gelogde sets.',
+              'The coach explains points and weights but never calculates them: points come from the app, your next weights from your logged sets.',
+              'De coach legt punten en gewichten uit maar rekent ze nooit zelf uit: punten komen uit de app, je volgende gewichten uit je gelogde sets.',
             )}
             {!info.aiConfigured &&
               t(
-                ' AI is off, so the coach only shows facts from your workouts. Turn on AI in Profile → AI settings.',
-                ' AI staat uit, dus de coach toont alleen feiten uit je trainingen. Zet AI aan via Profiel → AI-instellingen.',
+                ' AI is off, so the coach only shows the facts from what you logged. Turn on AI in Profile → AI settings.',
+                ' AI staat uit, dus de coach toont alleen de feiten uit wat je gelogd hebt. Zet AI aan via Profiel → AI-instellingen.',
               )}
           </p>
         </div>

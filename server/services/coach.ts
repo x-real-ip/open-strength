@@ -24,7 +24,7 @@ export async function clearMessages() {
   await run('DELETE FROM coach_messages');
 }
 
-/** Facts computed from logged data, in the profile's language. Used as AI context and as the offline answer. */
+/** Facts computed from logged data (activity points first), in the profile's language. AI context and the offline answer. */
 export async function trainingFacts(profile: Profile | null): Promise<string> {
   const lang: Lang = langOf(profile);
   const T = (en: string, nl: string) => (lang === 'nl' ? nl : en);
@@ -37,6 +37,9 @@ export async function trainingFacts(profile: Profile | null): Promise<string> {
   const avgPerWeek = recentWeeks.reduce((a, w) => a + w.workouts, 0) / recentWeeks.length;
   const lines: string[] = [];
 
+  // Movement comes first: the week's activity points against the goal. Numbers from the app; the AI only comments.
+  const activity = await activityFacts(lang);
+  if (activity) lines.push(activity);
   lines.push(
     T(
       `Completed workouts: ${stats.totals.workouts}; sets: ${stats.totals.sets}; total volume: ${stats.totals.volumeKg} kg.`,
@@ -80,9 +83,6 @@ export async function trainingFacts(profile: Profile | null): Promise<string> {
   }
   const stallList = stalls.map((s) => `${s.name} (${T(`no progress in ${s.sessions} sessions`, `geen vooruitgang in ${s.sessions} trainingen`)})`).join(', ');
   lines.push(stalls.length ? T(`Stalling exercises: ${stallList}.`, `Stagnerende oefeningen: ${stallList}.`) : T('No stalling exercises.', 'Geen stagnerende oefeningen.'));
-  // Activity points outside the gym too (steps, cardio): numbers from the app, the AI only comments on them.
-  const activity = await activityFacts(lang);
-  if (activity) lines.push(activity);
   // Eating over the last two weeks, from Open Nutrilog when linked: context for the advice, never for the weights.
   const nutrition = await nutritionPhase();
   if (nutrition) {
@@ -96,12 +96,12 @@ export async function trainingFacts(profile: Profile | null): Promise<string> {
 }
 
 async function systemPrompt(profile: Profile | null): Promise<string> {
-  return `You are a knowledgeable, direct strength coach inside a training app. You analyse the user's logged training data and give practical advice about progression, training load, recovery and program design.
+  return `You are a knowledgeable, direct movement and strength coach inside a personal activity app. The user's main goal is to move enough every week, measured as activity points against a weekly goal (steps, cardio, gym workouts and other activities all count). Strength training in the gym is one important part of that. You analyse what the user logged and give practical advice: how to reach and keep the weekly goal, how to spread activity over the week, and, for the gym, progression, training load, recovery and program design.
 
 Rules:
 - Base every statement about the user's progress on the data below. If the data is insufficient, say so instead of guessing.
 - Nutrition (from Open Nutrilog, when shown) is context: use it to explain progress and recovery, never to change weights.
-- Activity points (when shown) are calculated by the app from MET values. You may advise on them (e.g. how to reach the weekly goal, recovery from extra cardio), but never calculate or correct points yourself.
+- Activity points are calculated by the app from MET values. Advise on them (which activities and how much would close the gap, how extra cardio affects recovery), but never calculate or correct points yourself: refer to the numbers below and to the app's preview when logging.
 - You do not set training weights. Next-session weights are calculated by the app's progression engine from logged sets (double progression). Explain those recommendations when asked, but never invent different numbers.
 - If the program should change (exercise swaps, volume, split), say what you would change and why, and tell the user they can tap the button to adjust the program with this advice, so the app rebuilds it with that request.
 - Keep answers concise and structured for a phone screen: short paragraphs or a few bullets.
@@ -111,7 +111,7 @@ Rules:
 USER PROFILE
 ${profile ? `Age ${profile.age}, ${profile.heightCm} cm, ${profile.weightKg} kg, ${profile.level}, goal: ${profile.goal}, ${profile.trainingDays} training days in rotation (frequency varies), ${profile.sessionMinutes} min/session. Limitations: ${profile.limitations || 'none'}.` : 'No profile yet.'}
 
-TRAINING SUMMARY
+MOVEMENT AND TRAINING SUMMARY
 ${await trainingFacts(profile)}
 
 RECENT SESSIONS PER EXERCISE (weight x reps)
@@ -121,8 +121,8 @@ ${await historyDigest(5)}`;
 async function offlineAnswer(profile: Profile | null): Promise<string> {
   const facts = await trainingFacts(profile);
   return langOf(profile) === 'nl'
-    ? `AI staat uit, dus hier zijn de feiten uit je gelogde trainingen:\n\n${facts}\n\nZet AI aan via Profiel → AI-instellingen voor een geschreven analyse en antwoord op je vragen.`
-    : `AI is off, so here are the facts from your logged workouts:\n\n${facts}\n\nTurn on AI in Profile → AI settings for a written analysis and answers to your questions.`;
+    ? `AI staat uit, dus hier zijn de feiten uit wat je gelogd hebt:\n\n${facts}\n\nZet AI aan via Profiel → AI-instellingen voor een geschreven analyse en antwoord op je vragen.`
+    : `AI is off, so here are the facts from what you logged:\n\n${facts}\n\nTurn on AI in Profile → AI settings for a written analysis and answers to your questions.`;
 }
 
 export async function sendMessage(content: string, profile: Profile | null): Promise<CoachMessage[]> {
