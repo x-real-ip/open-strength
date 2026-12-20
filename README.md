@@ -180,6 +180,7 @@ One point is one minute of walking at 3.5 MET, or about 100 steps: 10,000 steps 
 - **History stays put**: every entry keeps the MET it was logged with, so changing your own activity later doesn't change past points.
 - **Gym workouts** count by themselves: finishing a workout adds one entry, with the time between start and finish (at least 5, at most 180 minutes), as *Strength circuit with supersets* (5.8 MET) by default; pick another under Profile → Activity points. Forgot to finish in time? Set the real minutes on the entry; the app keeps them. Discarding the workout removes the entry.
 - **Steps**: one total per day; entering it again replaces it. Don't also log walking minutes for steps that are already in that total.
+- **Steps from Home Assistant** (optional): under Profile → Steps from Home Assistant, fill in the URL, a long-lived access token (Home Assistant: Profile → Security) and a sensor with the day's steps that starts again at midnight, for example the Companion app's *Daily steps* sensor (`sensor.<phone>_daily_steps`). Every 15 minutes, and when Today opens (at most every 2 minutes), the server reads the sensor's history for the last 7 days and stores the last value of each day, so a phone that was offline catches up. A total you type in yourself wins for that day; entering 0 gives the day back to Home Assistant. The token stays on the server; nothing is written to Home Assistant. Lists mark those days with *Home Assistant*.
 - **Weeks** are ISO weeks, Monday to Sunday, in Europe/Amsterdam time, also around the switch to and from summer time.
 - **kcal** is shown as an estimate (gross, `MET × 3.5 × kg / 200` per minute) from your profile weight. It is for information only.
 - **Offline**: entries, edits and step totals are stored on the phone first and sent in order once there is a connection, like sets.
@@ -191,9 +192,13 @@ One point is one minute of walking at 3.5 MET, or about 100 steps: 10,000 steps 
 
 All calculations live in one module, `shared/activityPoints.ts`, used by the server and (for the preview before saving) the app.
 
-| Week overview | Logging | Today, statistics |
+| Today | Vandaag (Dutch) | Week |
 |---|---|---|
-| ![Activity week overview](docs/screenshots/activity-week.png) | ![Log an activity](docs/screenshots/activity-log.png) | ![Today card](docs/screenshots/activity-today.png) ![12 weeks](docs/screenshots/activity-history.png) |
+| ![Today: week ring, streak, one-tap logging, the next gym workout](docs/screenshots/today.png) | ![Today in Dutch](docs/screenshots/today-nl.png) | ![Week: points per group and per day](docs/screenshots/week.png) |
+
+| Log sheet | Fitness | Profile → Activity points |
+|---|---|---|
+| ![Pick an activity, or start the gym workout](docs/screenshots/log.png) | ![Fitness: the next workout with tabs for program, exercises and progress](docs/screenshots/fitness.png) | ![Weekly goal, gym activity and notifications](docs/screenshots/profile-activity.png) |
 
 ## Architecture
 
