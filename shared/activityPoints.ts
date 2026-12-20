@@ -142,3 +142,32 @@ export function lastWeeks(count: number, now: string | Date = new Date()): WeekR
 export function daysOf(range: WeekRange): string[] {
   return Array.from({ length: 7 }, (_, i) => addDays(range.start, i));
 }
+
+export interface WeekTotals {
+  total: number;
+  byGroup: Record<PointsGroup, number>;
+  days: { date: string; total: number; byGroup: Record<PointsGroup, number> }[];
+}
+
+const emptyGroups = (): Record<PointsGroup, number> => ({ steps: 0, cardio: 0, strength: 0, other: 0 });
+
+/** Adds up a week's stored points per day and per group. Entries outside the week are ignored. */
+export function summarizeWeek(
+  range: WeekRange,
+  entries: { performedOn: string; points: number; category: ActivityCategory }[],
+  steps: { date: string; points: number }[],
+): WeekTotals {
+  const days = daysOf(range).map((date) => ({ date, total: 0, byGroup: emptyGroups() }));
+  const byDate = new Map(days.map((d) => [d.date, d]));
+  const add = (date: string, group: PointsGroup, points: number) => {
+    const day = byDate.get(date);
+    if (!day) return;
+    day.byGroup[group] += points;
+    day.total += points;
+  };
+  for (const e of entries) add(e.performedOn, pointsGroupOf(e.category), e.points);
+  for (const s of steps) add(s.date, 'steps', s.points);
+  const byGroup = emptyGroups();
+  for (const d of days) for (const g of POINTS_GROUPS) byGroup[g] += d.byGroup[g];
+  return { total: days.reduce((a, d) => a + d.total, 0), byGroup, days };
+}

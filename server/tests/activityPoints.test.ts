@@ -11,6 +11,7 @@ import {
   lastWeeks,
   localDate,
   pointsGroupOf,
+  summarizeWeek,
   workoutDurationMinutes,
 } from '../../shared/activityPoints.ts';
 
@@ -96,4 +97,23 @@ test('lastWeeks ends with the current week, oldest first', () => {
   assert.equal(weeks[11].week, '2026-W51');
   assert.equal(weeks[0].week, '2026-W40');
   assert.equal(lastWeeks(3, '2027-01-05').map((w) => w.week).join(','), '2026-W52,2026-W53,2027-W01');
+});
+
+test('a week adds up per day and per group; entries outside the week are left out', () => {
+  const range = getWeekRange('2026-W51');
+  const week = summarizeWeek(
+    range,
+    [
+      { performedOn: '2026-12-14', points: 50, category: 'strength' },
+      { performedOn: '2026-12-14', points: 117, category: 'cycling' },
+      { performedOn: '2026-12-20', points: 13, category: 'mobility' },
+      { performedOn: '2026-12-21', points: 999, category: 'running' },
+    ],
+    [{ date: '2026-12-15', points: 100 }],
+  );
+  assert.equal(week.total, 280);
+  assert.deepEqual(week.byGroup, { steps: 100, cardio: 117, strength: 50, other: 13 });
+  assert.equal(week.days.length, 7);
+  assert.deepEqual(week.days[0], { date: '2026-12-14', total: 167, byGroup: { steps: 0, cardio: 117, strength: 50, other: 0 } });
+  assert.equal(week.days[6].total, 13);
 });

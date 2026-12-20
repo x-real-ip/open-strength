@@ -1,3 +1,5 @@
+import type { ActivityCategory, PointsGroup } from './activityPoints.ts';
+
 // Shared types between server and web client.
 // Keep this file free of runtime code so both sides can import it as types only.
 
@@ -433,4 +435,78 @@ export interface LinkedNutrition {
   clash: string | null;
   /** exerciseId → a plain-language note when eating explains a stall. */
   stallNotes: Record<string, string>;
+}
+
+// --- Activity points (see shared/activityPoints.ts) ---
+
+export interface ActivityType {
+  id: number;
+  /** Code in the 2024 Adult Compendium; null for the user's own activities. */
+  compendiumCode: string | null;
+  /** English, also in Dutch: the Compendium wording. */
+  name: string;
+  category: ActivityCategory;
+  met: number;
+  source: 'compendium_2024' | 'custom';
+  isActive: boolean;
+  sortOrder: number;
+  /** Last day this type was logged, for "recently used" at the top. */
+  lastUsedOn: string | null;
+}
+
+export interface ActivityLog {
+  id: number;
+  activityTypeId: number;
+  name: string;
+  category: ActivityCategory;
+  performedOn: string;
+  durationMin: number;
+  metSnapshot: number;
+  points: number;
+  /** Gross estimate from the profile weight; null without one. */
+  kcal: number | null;
+  source: 'manual' | 'workout';
+  workoutSessionId: number | null;
+  durationOverridden: boolean;
+  clientId: string | null;
+  note: string;
+}
+
+export interface DailySteps {
+  date: string;
+  steps: number;
+  points: number;
+}
+
+export interface ActivityDay {
+  date: string;
+  total: number;
+  byGroup: Record<PointsGroup, number>;
+}
+
+export interface ActivityWeekSummary {
+  week: string;
+  start: string;
+  end: string;
+  goal: number;
+  total: number;
+  byGroup: Record<PointsGroup, number>;
+  days: ActivityDay[];
+  entries: ActivityLog[];
+  steps: DailySteps[];
+  /** Profile weight used for kcal, if any. */
+  bodyWeightKg: number | null;
+}
+
+export interface ActivityHistoryWeek {
+  week: string;
+  start: string;
+  points: number;
+  goal: number;
+}
+
+export interface ActivitySettings {
+  weeklyPointsGoal: number;
+  /** Activity type a finished gym workout is logged as. */
+  defaultWorkoutActivityTypeId: number;
 }
