@@ -38,6 +38,11 @@ export const GROUP_COLOR: Record<PointsGroup, string> = {
 
 export const points = (n: number) => n.toLocaleString(locale());
 
+/** "4,100 steps", with "· Home Assistant" when the total was read from there. */
+export function stepsLabel(s: DailySteps): string {
+  return `${points(s.steps)} ${t('steps', 'stappen')}${s.source === 'home_assistant' ? ' · Home Assistant' : ''}`;
+}
+
 /** "Mon 14" style label for a YYYY-MM-DD date. */
 export function dayLabel(date: string, opts: Intl.DateTimeFormatOptions = { weekday: 'short' }): string {
   return new Date(`${date}T12:00:00Z`).toLocaleDateString(locale(), { timeZone: 'UTC', ...opts });
@@ -104,7 +109,7 @@ export function withPending(summary: ActivityWeekSummary, types: ActivityType[])
     } else if (op.kind === 'steps') {
       pendingCount++;
       steps = steps.filter((s) => s.date !== op.date);
-      if (op.steps > 0) steps.push({ date: op.date, steps: op.steps, points: calculateStepPoints(op.steps) });
+      if (op.steps > 0) steps.push({ date: op.date, steps: op.steps, points: calculateStepPoints(op.steps), source: 'manual' });
     }
   }
 

@@ -6,7 +6,7 @@ import type { ActivityShortcut, ActivityType, TodayResponse } from '@shared/type
 import { calculateActivityPoints, localDate, pointsGroupOf } from '@shared/activityPoints.ts';
 import { api, logActivity } from '../api.ts';
 import { useInfo } from '../App.tsx';
-import { dayLabel, GROUP_COLOR, points, withPending, type ShownEntry } from '../activity.ts';
+import { dayLabel, GROUP_COLOR, points, stepsLabel, withPending, type ShownEntry } from '../activity.ts';
 import { Streak, WeekRing } from '../components/ActivityCharts.tsx';
 import { ActivitySheet, type GymStart } from '../components/ActivitySheet.tsx';
 import { StepsForm } from '../components/StepsForm.tsx';
@@ -36,6 +36,13 @@ export default function TodayPage() {
     };
     window.addEventListener('open-strength:activity-queue', onQueue);
     window.addEventListener('open-strength:activity-synced', onSynced);
+    // Steps from Home Assistant, when linked: fresh totals when Today opens (the server limits how often).
+    api
+      .syncSteps()
+      .then((r) => {
+        if (r.updated > 0) void reload();
+      })
+      .catch(() => {});
     return () => {
       window.removeEventListener('open-strength:activity-queue', onQueue);
       window.removeEventListener('open-strength:activity-synced', onSynced);
@@ -103,9 +110,7 @@ export default function TodayPage() {
                 <i className="swatch" style={{ background: GROUP_COLOR.steps }} />
                 <div className="grow">
                   <div className="title">{t('Steps', 'Stappen')}</div>
-                  <div className="sub">
-                    {points(todaySteps.steps)} {t('steps', 'stappen')}
-                  </div>
+                  <div className="sub">{stepsLabel(todaySteps)}</div>
                 </div>
                 <span className="num act-points">{points(todaySteps.points)}</span>
               </button>

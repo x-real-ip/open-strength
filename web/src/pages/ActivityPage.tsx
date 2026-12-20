@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
+import type { DailySteps } from '@shared/types.ts';
 import { POINTS_GROUPS, addDays, getWeekRange, localDate } from '@shared/activityPoints.ts';
 import { api } from '../api.ts';
-import { dayLabel, GROUP_COLOR, groupName, points, withPending, type ShownEntry } from '../activity.ts';
+import { dayLabel, GROUP_COLOR, groupName, points, stepsLabel, withPending, type ShownEntry } from '../activity.ts';
 import { ActivityHistoryChart, DayBars, Streak, WeekRing } from '../components/ActivityCharts.tsx';
 import { ActivitySheet } from '../components/ActivitySheet.tsx';
 import { StepsForm } from '../components/StepsForm.tsx';
@@ -125,7 +126,7 @@ export default function ActivityPage() {
                   <div className="grow">
                     <div className="title">{t('Steps', 'Stappen')}</div>
                     <div className="sub">
-                      {dayLabel(row.date, { weekday: 'short', day: 'numeric' })} · {points(row.steps)} {t('steps', 'stappen')}
+                      {dayLabel(row.date, { weekday: 'short', day: 'numeric' })} · {stepsLabel(row)}
                     </div>
                   </div>
                   <span className="num act-points">{points(row.points)}</span>
@@ -162,9 +163,9 @@ export default function ActivityPage() {
   );
 }
 
-type Row = { kind: 'entry'; date: string; entry: ShownEntry } | { kind: 'steps'; date: string; steps: number; points: number };
+type Row = { kind: 'entry'; date: string; entry: ShownEntry } | ({ kind: 'steps' } & DailySteps);
 
-function mergedRows(entries: ShownEntry[], steps: { date: string; steps: number; points: number }[]): Row[] {
+function mergedRows(entries: ShownEntry[], steps: DailySteps[]): Row[] {
   const rows: Row[] = [...entries.map((entry) => ({ kind: 'entry' as const, date: entry.performedOn, entry })), ...steps.map((s) => ({ kind: 'steps' as const, ...s }))];
   return rows.sort((a, b) => b.date.localeCompare(a.date));
 }

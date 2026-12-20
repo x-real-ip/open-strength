@@ -476,6 +476,19 @@ export interface DailySteps {
   date: string;
   steps: number;
   points: number;
+  /** Typed in, or read from Home Assistant. Typed in wins for that day. */
+  source?: StepsSource;
+}
+
+export type StepsSource = 'manual' | 'home_assistant';
+
+/** The link with Home Assistant for the daily step total, as the app shows it (the token never leaves the server). */
+export interface HomeAssistantView {
+  url: string;
+  stepsEntity: string;
+  tokenSet: boolean;
+  linked: boolean;
+  lastSync: { at: string; ok: boolean; message: string | null; updated: number } | null;
 }
 
 export interface ActivityDay {

@@ -10,7 +10,8 @@ import { toast } from './ui.tsx';
 export function StepsForm({ summary, today, onSaved }: { summary: ReturnType<typeof withPending>; today: string; onSaved?: () => void }) {
   const days = useMemo(() => summary.days.map((d) => d.date).filter((d) => d <= today), [summary.days, today]);
   const [date, setDate] = useState(days.includes(today) ? today : days[days.length - 1]);
-  const stored = summary.steps.find((s) => s.date === date)?.steps;
+  const storedDay = summary.steps.find((s) => s.date === date);
+  const stored = storedDay?.steps;
   const [value, setValue] = useState('');
   const steps = parseInt(value, 10);
   const valid = Number.isInteger(steps) && steps >= 0 && steps <= 200_000;
@@ -58,6 +59,11 @@ export function StepsForm({ summary, today, onSaved }: { summary: ReturnType<typ
       <p className="faint small" style={{ margin: 0 }}>
         {valid ? `${points(calculateStepPoints(steps))} ${t('points', 'punten')}. ` : ''}
         {t("Don't log walking minutes for steps already counted here.", 'Log geen wandelminuten voor stappen die hier al meetellen.')}
+        {storedDay?.source === 'home_assistant' &&
+          t(
+            ' This day comes from Home Assistant; a total you enter wins, and 0 gives the day back.',
+            ' Deze dag komt uit Home Assistant; een totaal dat je invult wint, en 0 geeft de dag terug.',
+          )}
       </p>
     </section>
   );
