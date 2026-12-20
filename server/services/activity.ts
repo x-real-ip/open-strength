@@ -211,18 +211,33 @@ export async function recentShortcuts(limit = 3): Promise<ActivityShortcut[]> {
 
 export async function putSteps(date: string, steps: number): Promise<DailySteps> {
   const points = calculateStepPoints(steps);
-  // One total per day: a new value replaces the old one; zero clears the day.
+  // One total per day: a new value replaces the old one; zero clears the day (Home Assistant may fill it again).
   if (steps === 0) await run('DELETE FROM daily_steps WHERE day = $1', [date]);
   else
     await run(
-      'INSERT INTO daily_steps (day, steps, points, updated_at) VALUES ($1, $2, $3, $4) ON CONFLICT (day) DO UPDATE SET steps = excluded.steps, points = excluded.points, updated_at = excluded.updated_at',
+      `INSERT INTO daily_steps (day, steps, points, updated_at, source) VALUES ($1, $2, $3, $4, 'manual')
+       ON CONFLICT (day) DO UPDATE SET steps = excluded.steps, points = excluded.points, updated_at = excluded.updated_at, source = 'manual'`,
       [date, steps, points, nowIso()],
     );
-  return { date, steps, points };
+  return { date, steps, points, source: 'manual' };
+}
+
+/**
+ * A day's total read from Home Assistant. It fills empty days and updates its own, never a total typed in.
+ * Returns whether anything changed.
+ */
+export async function putImportedSteps(date: string, steps: number): Promise<boolean> {
+  const changed = await run(
+    `INSERT INTO daily_steps (day, steps, points, updated_at, source) VALUES ($1, $2, $3, $4, 'home_assistant')
+     ON CONFLICT (day) DO UPDATE SET steps = excluded.steps, points = excluded.points, updated_at = excluded.updated_at
+     WHERE daily_steps.source = 'home_assistant' AND daily_steps.steps <> excluded.steps`,
+    [date, steps, calculateStepPoints(steps), nowIso()],
+  );
+  return changed > 0;
 }
 
 async function listSteps(start: string, end: string): Promise<DailySteps[]> {
-  return all<DailySteps>('SELECT day AS date, steps, points FROM daily_steps WHERE day BETWEEN $1 AND $2 ORDER BY day', [start, end]);
+  return all<DailySteps>('SELECT day AS date, steps, points, source FROM daily_steps WHERE day BETWEEN $1 AND $2 ORDER BY day', [start, end]);
 }
 
 // --- Week summary and history ---

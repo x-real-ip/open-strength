@@ -4,11 +4,11 @@ import type { Equipment, Goal, Language, Level, Profile } from '@shared/types.ts
 import { api } from '../api.ts';
 import { useInfo, useRefreshInfo, useSetLanguage } from '../App.tsx';
 import { ErrorState, Loading, toast, useLoad } from '../components/ui.tsx';
-import { versionLabel } from '../format.ts';
+import { relativeDay, versionLabel } from '../format.ts';
 import { ACTIVITY_CATEGORIES, CUSTOM_MET_MAX, CUSTOM_MET_MIN, type ActivityCategory } from '@shared/activityPoints.ts';
 import type { ActivitySettings, ActivityType } from '@shared/types.ts';
 import { categoryName } from '../activity.ts';
-import { decimal, getLang, t } from '../i18n.ts';
+import { decimal, getLang, locale, t } from '../i18n.ts';
 import { disableNotifications, enableNotifications, notificationsOn, pushSupport } from '../notifications.ts';
 
 const equipmentOptions = (): { id: Equipment; label: string }[] => [
@@ -187,6 +187,7 @@ export default function ProfilePage() {
 
       {/* Movement first: the weekly goal works without a strength profile too. */}
       <ActivitySettingsSection />
+      <HomeAssistantSection />
 
       <section className="section stack">
         <h2>{t('About you', 'Over jou')}</h2>
@@ -341,6 +342,115 @@ export default function ProfilePage() {
 
 /** Rest notifications through Web Push, per device. */
 /** The link with Open Nutrilog: its status, its phase, and a gentle note when goal and phase pull different ways. */
+/** The daily step total from Home Assistant: URL, a long-lived token and the sensor. The token is never shown. */
+function HomeAssistantSection() {
+  const { data, setData } = useLoad(() => api.homeAssistant().catch(() => null));
+  const [url, setUrl] = useState<string | null>(null);
+  const [token, setToken] = useState('');
+  const [entity, setEntity] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  if (!data) return null;
+
+  const run = async (fn: () => Promise<void>) => {
+    setBusy(true);
+    try {
+      await fn();
+    } catch (e) {
+      toast((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const save = () =>
+    run(async () => {
+      const body: { url?: string; token?: string; stepsEntity?: string } = {};
+      if (url !== null) body.url = url.trim();
+      if (token.trim()) body.token = token.trim();
+      if (entity !== null) body.stepsEntity = entity.trim();
+      setData(await api.saveHomeAssistant(body));
+      setUrl(null);
+      setToken('');
+      setEntity(null);
+      toast(t('Saved', 'Opgeslagen'));
+    });
+  const test = () =>
+    run(async () => {
+      const r = await api.testHomeAssistant();
+      toast(t(`${r.name ?? 'Sensor'}: ${r.state} ${r.unit ?? ''}`, `${r.name ?? 'Sensor'}: ${r.state} ${r.unit ?? ''}`));
+    });
+  const sync = () =>
+    run(async () => {
+      const r = await api.syncSteps(true);
+      setData(await api.homeAssistant());
+      toast(t(`Steps read: ${r.updated} day(s) updated`, `Stappen gelezen: ${r.updated} dag(en) bijgewerkt`));
+    });
+  const unlink = () =>
+    run(async () => {
+      if (!confirm(t('Unlink Home Assistant? Steps already read stay.', 'Home Assistant ontkoppelen? Al gelezen stappen blijven staan.'))) return;
+      setData(await api.unlinkHomeAssistant());
+    });
+  const dirty = url !== null || token.trim() !== '' || entity !== null;
+  const last = data.lastSync;
+
+  return (
+    <section className="section stack" id="home-assistant">
+      <h2>{t('Steps from Home Assistant', 'Stappen uit Home Assistant')}</h2>
+      <p className="faint small" style={{ margin: 0 }}>
+        {t(
+          "Reads a sensor with the day's steps that starts again at midnight, such as the Companion app's Daily steps sensor, every 15 minutes and when Today opens. A total you enter yourself wins for that day. Nothing is sent to Home Assistant.",
+          'Leest elke 15 minuten en als je Vandaag opent een sensor met de stappen van de dag die om middernacht opnieuw begint, zoals de Daily steps-sensor van de Companion-app. Een totaal dat je zelf invult wint voor die dag. Er gaat niets naar Home Assistant.',
+        )}
+      </p>
+      <label className="field">
+        <span>URL</span>
+        <input className="input" type="url" inputMode="url" placeholder="https://homeassistant.local:8123" value={url ?? data.url} onChange={(e) => setUrl(e.target.value)} />
+      </label>
+      <label className="field">
+        <span>{t('Long-lived access token', 'Langlevend toegangstoken')}</span>
+        <input
+          className="input"
+          type="password"
+          autoComplete="off"
+          placeholder={data.tokenSet ? t('Saved; type to replace', 'Opgeslagen; typ om te vervangen') : t('Profile → Security in Home Assistant', 'Profiel → Beveiliging in Home Assistant')}
+          value={token}
+          onChange={(e) => setToken(e.target.value)}
+        />
+      </label>
+      <label className="field">
+        <span>{t('Steps sensor', 'Stappensensor')}</span>
+        <input className="input" placeholder="sensor.phone_daily_steps" value={entity ?? data.stepsEntity} onChange={(e) => setEntity(e.target.value)} />
+      </label>
+      <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+        <button className="btn primary" disabled={busy || !dirty} onClick={() => void save()}>
+          {t('Save', 'Opslaan')}
+        </button>
+        {data.linked && (
+          <>
+            <button className="btn" disabled={busy} onClick={() => void test()}>
+              {t('Test', 'Testen')}
+            </button>
+            <button className="btn" disabled={busy} onClick={() => void sync()}>
+              {t('Read steps now', 'Stappen nu lezen')}
+            </button>
+            <button className="btn ghost" disabled={busy} onClick={() => void unlink()}>
+              {t('Unlink', 'Ontkoppelen')}
+            </button>
+          </>
+        )}
+      </div>
+      {last && (
+        <p className={`small ${last.ok ? 'faint' : 'error'}`} style={{ margin: 0 }}>
+          {last.ok
+            ? t(`Last read ${relativeDay(last.at).toLowerCase()} ${shortTime(last.at)}: ${last.updated} day(s) updated.`, `Laatst gelezen ${relativeDay(last.at).toLowerCase()} ${shortTime(last.at)}: ${last.updated} dag(en) bijgewerkt.`)
+            : t(`Last read failed: ${last.message}`, `Laatste keer lezen mislukt: ${last.message}`)}
+        </p>
+      )}
+    </section>
+  );
+}
+
+const shortTime = (iso: string) => new Date(iso).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' });
+
 function NutritionSection() {
   const { data } = useLoad(() => api.linkedNutrition().catch(() => null));
   if (!data) return null;

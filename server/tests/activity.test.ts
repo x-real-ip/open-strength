@@ -157,14 +157,14 @@ test('shortcuts: the activity + duration pairs logged by hand last, newest first
 });
 
 test('steps: one total per day that replaces the last; 10,000 steps are 100 points', async () => {
-  assert.deepEqual((await call('PUT', `/api/steps/${today}`, { steps: 10_000 })).body.steps, { date: today, steps: 10_000, points: 100 });
+  assert.deepEqual((await call('PUT', `/api/steps/${today}`, { steps: 10_000 })).body.steps, { date: today, steps: 10_000, points: 100, source: 'manual' });
   assert.equal((await call('PUT', `/api/steps/${today}`, { steps: 8_040 })).body.steps.points, 80);
   assert.equal((await call('PUT', '/api/steps/not-a-date', { steps: 100 })).status, 400);
   assert.equal((await call('PUT', `/api/steps/${today}`, { steps: -1 })).status, 400);
   assert.equal((await call('PUT', `/api/steps/${today}`, { steps: 1.5 })).status, 400);
 
   const summary = (await call('GET', '/api/activity/summary')).body.summary;
-  assert.deepEqual(summary.steps, [{ date: today, steps: 8_040, points: 80 }]);
+  assert.deepEqual(summary.steps, [{ date: today, steps: 8_040, points: 80, source: 'manual' }]);
   assert.equal(summary.byGroup.steps, 80);
 
   await call('PUT', `/api/steps/${today}`, { steps: 0 });

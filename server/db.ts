@@ -280,6 +280,12 @@ const migrations: string[] = [
 
   ${COMPENDIUM_2024_SEED}
   `,
+  // 10: where a day's step total came from. Typed in ('manual') wins over Home Assistant, which only fills and
+  // updates its own days.
+  `
+  ALTER TABLE daily_steps ADD COLUMN IF NOT EXISTS source text NOT NULL DEFAULT 'manual'
+    CHECK (source IN ('manual', 'home_assistant'));
+  `,
 ];
 
 let pool: pg.Pool | null = null;
