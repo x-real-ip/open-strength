@@ -72,6 +72,9 @@ Working agreements for this repository (Open Strength; called Overload until the
 
 ## Push notifications
 
+- Movement notifications (`services/activityPush.ts`): a one-minute timer started in `index.ts` checks the evening
+  reminder and the weekly goal; what was sent is kept under settings key `activity_push`, so restarts never send twice.
+  Texts use numbers from `shared/activityPoints.ts` (`behindPace`, `minutesForPoints`).
 - Rest notifications use Web Push (`services/push.ts`, `web-push`). VAPID keys are generated once and kept in the
   settings table. The pending rest push is an in-memory timer: fine for one replica; a restart only drops a pending
   rest notification. The page schedules it only while hidden (`web/src/notifications.ts`), so it never doubles the beep.

@@ -26,6 +26,8 @@ import { getProfile } from './profile.ts';
 // --- Settings ---
 
 const SETTINGS_KEY = 'activity';
+export const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
+const DEFAULT_REMINDER_TIME = '20:00';
 
 async function defaultWorkoutTypeId(db: Queryable): Promise<number> {
   const row = await one<{ id: number }>('SELECT id FROM activity_types WHERE compendium_code = $1', [DEFAULT_WORKOUT_COMPENDIUM_CODE], db);
@@ -45,7 +47,13 @@ export async function getActivitySettings(db: Queryable = getPool()): Promise<Ac
   // The chosen type may have been switched off since; fall back to the default then.
   const usable = typeId ? await one('SELECT 1 FROM activity_types WHERE id = $1 AND is_active', [typeId], db) : null;
   if (!usable) typeId = await defaultWorkoutTypeId(db);
-  return { weeklyPointsGoal: goal, defaultWorkoutActivityTypeId: typeId! };
+  return {
+    weeklyPointsGoal: goal,
+    defaultWorkoutActivityTypeId: typeId!,
+    reminder: typeof stored.reminder === 'boolean' ? stored.reminder : true,
+    reminderTime: typeof stored.reminderTime === 'string' && TIME_RE.test(stored.reminderTime) ? stored.reminderTime : DEFAULT_REMINDER_TIME,
+    goalPush: typeof stored.goalPush === 'boolean' ? stored.goalPush : true,
+  };
 }
 
 export async function saveActivitySettings(update: Partial<ActivitySettings>): Promise<ActivitySettings> {

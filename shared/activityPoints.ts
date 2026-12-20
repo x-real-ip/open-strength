@@ -34,6 +34,22 @@ export function calculateActivityPoints(met: number, minutes: number): number {
   return Math.round((met * minutes) / 3.5);
 }
 
+/** The whole minutes of an activity it takes to earn at least this many points. */
+export function minutesForPoints(met: number, points: number): number {
+  if (!(met > 0) || !(points > 0)) return 0;
+  let minutes = Math.max(1, Math.floor((points * 3.5) / met));
+  while (calculateActivityPoints(met, minutes) < points) minutes++;
+  return minutes;
+}
+
+/**
+ * Behind the pace for the week: fewer points than an even share of the goal up to and including this day
+ * (Monday = day 1 of 7). Used for the evening reminder.
+ */
+export function behindPace(total: number, goal: number, dayOfWeek: number): boolean {
+  return total < Math.ceil((goal * dayOfWeek) / 7);
+}
+
 export function calculateStepPoints(steps: number): number {
   if (!(steps > 0)) return 0;
   return Math.round(steps / 100);
@@ -64,6 +80,14 @@ const dateFormat = new Intl.DateTimeFormat('en-CA', { timeZone: TIME_ZONE, year:
 export function localDate(instant: Date | string | number = new Date()): string {
   const parts = Object.fromEntries(dateFormat.formatToParts(new Date(instant)).map((p) => [p.type, p.value]));
   return `${parts.year}-${parts.month}-${parts.day}`;
+}
+
+const timeFormat = new Intl.DateTimeFormat('en-GB', { timeZone: TIME_ZONE, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+
+/** The clock time (HH:MM, 24 h) in Amsterdam at this instant. */
+export function localTime(instant: Date | string | number = new Date()): string {
+  const parts = Object.fromEntries(timeFormat.formatToParts(new Date(instant)).map((p) => [p.type, p.value]));
+  return `${parts.hour}:${parts.minute}`;
 }
 
 export function isValidDate(date: string): boolean {

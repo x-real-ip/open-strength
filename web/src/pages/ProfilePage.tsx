@@ -6,7 +6,7 @@ import { useInfo, useRefreshInfo, useSetLanguage } from '../App.tsx';
 import { ErrorState, Loading, toast, useLoad } from '../components/ui.tsx';
 import { versionLabel } from '../format.ts';
 import { ACTIVITY_CATEGORIES, CUSTOM_MET_MAX, CUSTOM_MET_MIN, type ActivityCategory } from '@shared/activityPoints.ts';
-import type { ActivityType } from '@shared/types.ts';
+import type { ActivitySettings, ActivityType } from '@shared/types.ts';
 import { categoryName } from '../activity.ts';
 import { decimal, getLang, t } from '../i18n.ts';
 import { disableNotifications, enableNotifications, notificationsOn, pushSupport } from '../notifications.ts';
@@ -378,6 +378,37 @@ function NutritionSection() {
   );
 }
 
+/** The movement notifications: an evening reminder when behind the pace, and the weekly goal. */
+function ActivityNotifications({ settings, save }: { settings: ActivitySettings; save: (update: Partial<ActivitySettings>) => Promise<void> }) {
+  return (
+    <div className="stack" style={{ gap: 8 }}>
+      <h3>{t('Notifications', 'Meldingen')}</h3>
+      <label className="row small" style={{ gap: 8 }}>
+        <input type="checkbox" checked={settings.reminder} onChange={(e) => void save({ reminder: e.target.checked })} />
+        <span className="grow">{t('Evening reminder when the week is behind the pace', "Herinnering 's avonds als je week achterloopt")}</span>
+        <input
+          className="input compact"
+          type="time"
+          aria-label={t('Reminder time', 'Tijd van de herinnering')}
+          value={settings.reminderTime}
+          disabled={!settings.reminder}
+          onChange={(e) => e.target.value && void save({ reminderTime: e.target.value })}
+        />
+      </label>
+      <label className="row small" style={{ gap: 8 }}>
+        <input type="checkbox" checked={settings.goalPush} onChange={(e) => void save({ goalPush: e.target.checked })} />
+        <span className="grow">{t('A notification when you reach the weekly goal', 'Een melding als je je weekdoel haalt')}</span>
+      </label>
+      <p className="faint small" style={{ margin: 0 }}>
+        {t(
+          'They go to the devices with notifications on (see Notifications below). The reminder suggests what you logged last.',
+          'Ze gaan naar de apparaten waarop meldingen aanstaan (zie Meldingen hieronder). De herinnering stelt voor wat je het laatst logde.',
+        )}
+      </p>
+    </div>
+  );
+}
+
 function NotificationsSection() {
   const support = pushSupport();
   const [on, setOn] = useState(notificationsOn());
@@ -408,14 +439,14 @@ function NotificationsSection() {
       <h2>{t('Notifications', 'Meldingen')}</h2>
       <p className="faint small" style={{ margin: 0 }}>
         {t(
-          'A notification when your rest is over, also when the app is in the background or the screen is off. Per device.',
-          'Een melding als je rust voorbij is, ook als de app op de achtergrond staat of je scherm uit is. Per apparaat.',
+          'Notifications when your rest is over, as an evening reminder to move, and when you reach your weekly goal; also when the app is in the background or the screen is off. Per device.',
+          "Meldingen als je rust voorbij is, als herinnering 's avonds om te bewegen en als je je weekdoel haalt; ook als de app op de achtergrond staat of je scherm uit is. Per apparaat.",
         )}
       </p>
       {support === 'supported' ? (
         <>
           <button className="btn block" disabled={busy} onClick={() => void toggle()}>
-            {on ? t('Turn off rest notifications', 'Rustmeldingen uitzetten') : t('Turn on rest notifications', 'Rustmeldingen aanzetten')}
+            {on ? t('Turn off notifications on this device', 'Meldingen op dit apparaat uitzetten') : t('Turn on notifications on this device', 'Meldingen op dit apparaat aanzetten')}
           </button>
           {on && (
             <button
@@ -610,6 +641,8 @@ function ActivitySettingsSection() {
           })}
         </select>
       </label>
+
+      <ActivityNotifications settings={settings} save={save} />
 
       <div className="spread">
         <h3>{t('Own activities', 'Eigen activiteiten')}</h3>

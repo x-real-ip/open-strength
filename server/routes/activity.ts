@@ -11,6 +11,7 @@ import {
   putSteps,
   recentShortcuts,
   saveActivitySettings,
+  TIME_RE,
   updateCustomType,
   updateLog,
   weekHistory,
@@ -91,7 +92,13 @@ export async function activityRoutes(app: FastifyInstance) {
   app.put('/api/activity/settings', async (req) =>
     saveActivitySettings(
       z
-        .object({ weeklyPointsGoal: z.number().int().min(50).max(10_000), defaultWorkoutActivityTypeId: z.number().int() })
+        .object({
+          weeklyPointsGoal: z.number().int().min(50).max(10_000),
+          defaultWorkoutActivityTypeId: z.number().int(),
+          reminder: z.boolean(),
+          reminderTime: z.string().regex(TIME_RE, 'expected a time (HH:MM)'),
+          goalPush: z.boolean(),
+        })
         .partial()
         .strict()
         .parse(req.body),

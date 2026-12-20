@@ -517,4 +517,10 @@ export interface ActivitySettings {
   weeklyPointsGoal: number;
   /** Activity type a finished gym workout is logged as. */
   defaultWorkoutActivityTypeId: number;
+  /** Push in the evening when the week is behind the pace for the goal. */
+  reminder: boolean;
+  /** When that reminder goes out, HH:MM in Amsterdam time. */
+  reminderTime: string;
+  /** Push once a week when the goal is reached. */
+  goalPush: boolean;
 }
