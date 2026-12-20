@@ -1,242 +1,262 @@
-import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
-import { api } from '../api.ts';
+// Today: the week's points towards the goal, what you did today, one-tap logging, and the next gym workout as one
+// of the ways to earn points.
+import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
+import type { ActivityShortcut, ActivityType, TodayResponse } from '@shared/types.ts';
+import { calculateActivityPoints, localDate, pointsGroupOf } from '@shared/activityPoints.ts';
+import { api, logActivity } from '../api.ts';
 import { useInfo } from '../App.tsx';
-import { ActivityTodayCard } from '../components/ActivityCharts.tsx';
-import { ErrorState, Loading, toast, useLoad } from '../components/ui.tsx';
-import { withPending } from '../activity.ts';
-import { kg, relativeDay, repRange, supersetLabels, versionLabel } from '../format.ts';
+import { dayLabel, GROUP_COLOR, points, withPending, type ShownEntry } from '../activity.ts';
+import { WeekRing } from '../components/ActivityCharts.tsx';
+import { ActivitySheet, type GymStart } from '../components/ActivitySheet.tsx';
+import { StepsForm } from '../components/StepsForm.tsx';
+import { ErrorState, Fab, Loading, Sheet, toast, useLoad } from '../components/ui.tsx';
+import { versionLabel } from '../format.ts';
+import { useGymStart } from '../gym.ts';
 import { t } from '../i18n.ts';
-import { deloadPreview } from '../workoutMath.ts';
 
 export default function TodayPage() {
   const info = useInfo();
-  const navigate = useNavigate();
-  const { data, error, loading, reload } = useLoad(() => api.today());
-  // Loaded after the page, never blocking it: notes from Open Nutrilog when the apps are linked.
-  const nutrition = useLoad(() => api.linkedNutrition().catch(() => null));
-  // Also loaded after the page: the week's activity points.
-  const activity = useLoad(() => Promise.all([api.activitySummary(), api.activityTypes()]).catch(() => null));
-  const week = activity.data ? withPending(activity.data[0].summary, activity.data[1].types) : null;
-  const [busy, setBusy] = useState(false);
+  const today = localDate();
+  const { data, error, loading, reload } = useLoad(() => Promise.all([api.activitySummary(), api.activityTypes()]));
+  // Loaded after the page, never blocking it: the gym workout and the one-tap shortcuts.
+  const gymState = useLoad(() => api.today().catch(() => null));
+  const shortcuts = useLoad(() => api.activityShortcuts().catch(() => null));
+  const gym = useGymStart(gymState.data);
+  const [sheet, setSheet] = useState<{ entry: ShownEntry | null } | null>(null);
+  const [stepsOpen, setStepsOpen] = useState(false);
+
+  // Re-render when the queue changes; reload once it has been sent.
+  const [, setTick] = useState(0);
+  useEffect(() => {
+    const onQueue = () => setTick((n) => n + 1);
+    const onSynced = () => {
+      void reload();
+      void shortcuts.reload();
+    };
+    window.addEventListener('open-strength:activity-queue', onQueue);
+    window.addEventListener('open-strength:activity-synced', onSynced);
+    return () => {
+      window.removeEventListener('open-strength:activity-queue', onQueue);
+      window.removeEventListener('open-strength:activity-synced', onSynced);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   if (loading && !data) return <Loading />;
   if (error || !data) return <ErrorState message={error ?? t('Loading failed', 'Laden is mislukt')} onRetry={reload} />;
-
-  if (!data.hasProfile) {
-    return (
-      <main className="page">
-        <div className="center-screen">
-          <div className="stack" style={{ justifyItems: 'center', maxWidth: 340 }}>
-            <h1 style={{ fontSize: 64, textAlign: 'center' }}>Open Strength</h1>
-            <p className="muted">
-              {t(
-                'A training program that fits you, logging sets in seconds, and knowing exactly what you lift next time.',
-                'Een trainingsprogramma dat bij jou past, sets loggen in een paar seconden, en precies weten wat je de volgende keer tilt.',
-              )}
-            </p>
-            <Link className="btn primary big block" to="/profile">
-              {t('Set up your profile', 'Profiel instellen')}
-            </Link>
-          </div>
-        </div>
-      </main>
-    );
-  }
-
-  const build = async (opts: Parameters<typeof api.generateProgram>[0]) => {
-    setBusy(true);
-    try {
-      const res = await api.generateProgram(opts);
-      toast(res.notice ?? t('Your new program is ready', 'Nieuw programma staat klaar'));
-      navigate('/program');
-    } catch (e) {
-      toast((e as Error).message);
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const start = async () => {
-    if (!data.nextDay) return;
-    setBusy(true);
-    try {
-      const { workout } = await api.startWorkout(data.nextDay.id);
-      navigate(`/workout/${workout.id}`);
-    } catch (e) {
-      toast((e as Error).message);
-      setBusy(false);
-    }
-  };
-
-  const { program, nextDay } = data;
-  const ssLabels = nextDay ? supersetLabels(nextDay.exercises) : [];
+  const [{ summary: server }, { types }] = data;
+  const summary = withPending(server, types);
+  const left = Math.max(0, summary.goal - summary.total);
+  // Days left in the week, today included.
+  const daysLeft = summary.days.filter((d) => d.date >= today).length;
+  const perDay = daysLeft > 0 ? Math.ceil(left / daysLeft) : left;
+  const day = summary.days.find((d) => d.date === today);
+  const todayEntries = (summary.entries as ShownEntry[]).filter((e) => e.performedOn === today);
+  const todaySteps = summary.steps.find((s) => s.date === today);
+  const typeById = new Map(types.map((ty) => [ty.id, ty]));
 
   return (
-    <main className="page">
+    <main className="page with-fab">
       <div className="page-head">
         <div className="brand">
           OPEN STRENGTH <span className="version">{versionLabel(info.version)}</span>
         </div>
-        {data.lastWorkout && (
-          <Link to={`/workout/${data.lastWorkout.id}/summary`} className="faint small">
-            {t('Last', 'Laatst')}: {data.lastWorkout.dayName}, {relativeDay(data.lastWorkout.finishedAt).toLowerCase()}
-          </Link>
-        )}
+        <span className="faint small">{dayLabel(today, { weekday: 'long', day: 'numeric', month: 'long' })}</span>
       </div>
 
-      {data.inProgressWorkoutId && (
-        <div className="panel stack" style={{ marginBottom: 16 }}>
+      <section className="panel act-hero">
+        <WeekRing total={summary.total} goal={summary.goal} />
+        <div className="stack" style={{ gap: 8 }}>
           <div>
-            <h3>{t('Workout in progress', 'Training bezig')}</h3>
-            <p className="muted small" style={{ margin: '4px 0 0' }}>
-              {t('Your logged sets are saved. Carry on where you left off.', 'Je gelogde sets zijn bewaard. Ga verder waar je gebleven was.')}
-            </p>
+            <div className="act-left">{left > 0 ? t(`${points(left)} to go`, `Nog ${points(left)}`) : t('Goal reached', 'Doel gehaald')}</div>
+            <div className="faint small">
+              {left > 0
+                ? t(`About ${points(perDay)} a day keeps you on track`, `Zo'n ${points(perDay)} per dag houdt je op schema`)
+                : t(`Weekly goal ${points(summary.goal)} points`, `Weekdoel ${points(summary.goal)} punten`)}
+            </div>
           </div>
-          <Link className="btn primary block" to={`/workout/${data.inProgressWorkoutId}`}>
-            {t('Continue workout', 'Verder met training')}
+          {summary.pendingCount > 0 && (
+            <span className="sync-badge">{t(`${summary.pendingCount} not synced`, `${summary.pendingCount} niet gesynchroniseerd`)}</span>
+          )}
+          <Link to="/activity" className="link-btn small">
+            {t('This week ›', 'Deze week ›')}
           </Link>
         </div>
-      )}
+      </section>
 
-      {!program && (
-        <div className="panel stack">
-          <h2>{t('No program yet', 'Nog geen programma')}</h2>
-          <p className="muted" style={{ margin: 0 }}>{t('Make a program from your profile to get started.', 'Maak een programma op basis van je profiel om te beginnen.')}</p>
-          <button className="btn primary big block" disabled={busy} onClick={() => build({})}>
-            {busy ? t('Working…', 'Bezig…') : t('Make my program', 'Maak mijn programma')}
-          </button>
+      <section className="section">
+        <div className="spread" style={{ marginBottom: 12 }}>
+          <h2>{t('Today', 'Vandaag')}</h2>
+          <span className="small">
+            <b className="num today-points">{points(day?.total ?? 0)}</b> <span className="faint">{t('points', 'punten')}</span>
+          </span>
         </div>
-      )}
-
-      {program?.isComplete && (
-        <div className="panel stack" style={{ marginBottom: 16 }}>
-          <h2>{t('Block complete', 'Blok afgerond')}</h2>
-          <p className="muted" style={{ margin: 0 }}>
-            {t(
-              `You did all ${program.totalWorkouts} workouts of ${program.name}. Make the next block; your current weights carry over.`,
-              `Je hebt alle ${program.totalWorkouts} trainingen van ${program.name} gedaan. Maak het volgende blok; je huidige gewichten gaan mee.`,
-            )}
-          </p>
-          <button
-            className="btn primary block"
-            disabled={busy}
-            onClick={() => build({ basedOnCurrent: true, instructions: 'The current block is complete. Build the next training block based on my results, varying exercises that stalled.' })}
-          >
-            {busy ? t('Working…', 'Bezig…') : t('Make the next block', 'Maak het volgende blok')}
-          </button>
-        </div>
-      )}
-
-      {program && nextDay && !data.inProgressWorkoutId && (
-        <section className="hero-day">
-          <header>
-            <div className="spread">
-              <span className="muted small">
-                {t(`Workout ${program.workoutNumber} of ${program.totalWorkouts}`, `Training ${program.workoutNumber} van ${program.totalWorkouts}`)}
-              </span>
-              {data.isDeload && <span className="tag deload">Deload</span>}
-            </div>
-            <div className="day-name">{nextDay.name}</div>
-            {nextDay.focus && <div className="muted small" style={{ marginTop: 6 }}>{nextDay.focus}</div>}
-            {/* One segment per workout in the block; the deload ones are tinted. */}
-            <div
-              className="block-track"
-              role="img"
-              aria-label={t(
-                `${program.completedWorkouts} of ${program.totalWorkouts} workouts done`,
-                `${program.completedWorkouts} van ${program.totalWorkouts} trainingen gedaan`,
-              )}
-            >
-              {Array.from({ length: program.totalWorkouts }, (_, i) => (
-                <span
-                  key={i}
-                  className={`${i < program.completedWorkouts ? 'done' : ''} ${program.deloadFrom !== null && i + 1 >= program.deloadFrom ? 'deload' : ''}`}
-                />
-              ))}
-            </div>
-          </header>
-          {nextDay.exercises.map((e, i) => {
-            const target = e.target?.weight ?? 0;
-            const shown = data.isDeload ? deloadPreview(e.sets, target, e.increment) : { sets: e.sets, weight: target };
-            return (
-              <div className="ex-line" key={e.id}>
-                <span className="name">
-                  {ssLabels[i] && <span className="ss">{ssLabels[i]}</span>}
-                  {e.name}
-                </span>
-                <span className="weight">
-                  {e.loadType === 'bodyweight' ? (
-                    <small>{t('BW', 'LG')}</small>
-                  ) : (
-                    <>
-                      {kg(shown.weight)}
-                      <small>kg</small>
-                    </>
-                  )}
-                </span>
-                <span className="presc">
-                  {shown.sets} × {repRange(e.repMin, e.repMax)} {t('reps', 'herhalingen')}
-                  {e.weightNote ? `, ${e.weightNote}` : ''}
-                </span>
-              </div>
-            );
-          })}
-          <div style={{ padding: 16 }}>
-            <button className="btn primary big block" onClick={start} disabled={busy}>
-              {t('Start workout', 'Start training')}
-            </button>
-          </div>
-        </section>
-      )}
-
-      {program && (
-        <section className="section">
-          <div className="stat-row">
-            <div className="stat">
-              <div className="value">{data.workoutsThisWeek}</div>
-              <div className="label">{t('this week', 'deze week')}</div>
-            </div>
-            <div className="stat">
-              <div className="value">
-                {program.completedWorkouts}
-                <span className="faint" style={{ fontSize: 20 }}>/{program.totalWorkouts}</span>
-              </div>
-              <div className="label">{t('in this block', 'in dit blok')}</div>
-            </div>
-            <div className="stat">
-              <div className="value">{Math.max(0, program.totalWorkouts - program.completedWorkouts)}</div>
-              <div className="label">{t('to go', 'te gaan')}</div>
-            </div>
-          </div>
-        </section>
-      )}
-
-      {week && (
-        <section className="section">
-          <ActivityTodayCard total={week.total} goal={week.goal} pending={week.pendingCount} />
-        </section>
-      )}
-
-      {data.stalled.length > 0 && (
-        <section className="section">
-          <h2 style={{ marginBottom: 12 }}>{t('Stalling', 'Stagneert')}</h2>
-          <div className="list">
-            {data.stalled.map((s) => (
-              <Link key={s.exerciseId} className="list-row" to={`/progress/${encodeURIComponent(s.exerciseId)}`}>
+        <QuickLog shortcuts={shortcuts.data?.shortcuts ?? []} typeById={typeById} today={today} onSteps={() => setStepsOpen(true)} onOther={() => setSheet({ entry: null })} />
+        {todayEntries.length === 0 && !todaySteps ? (
+          <p className="faint small">{t('Nothing logged today yet.', 'Vandaag nog niets gelogd.')}</p>
+        ) : (
+          <div className="list" style={{ marginTop: 12 }}>
+            {todaySteps && (
+              <button className="list-row" onClick={() => setStepsOpen(true)}>
+                <i className="swatch" style={{ background: GROUP_COLOR.steps }} />
                 <div className="grow">
-                  <div className="title">{s.name}</div>
-                  <div className="sub">{t(`No progress in ${s.sessions} sessions`, `Geen vooruitgang in ${s.sessions} trainingen`)}</div>
-                  {nutrition.data?.stallNotes[s.exerciseId] && <div className="sub stall-note">{nutrition.data.stallNotes[s.exerciseId]}</div>}
+                  <div className="title">{t('Steps', 'Stappen')}</div>
+                  <div className="sub">
+                    {points(todaySteps.steps)} {t('steps', 'stappen')}
+                  </div>
                 </div>
-              </Link>
+                <span className="num act-points">{points(todaySteps.points)}</span>
+              </button>
+            )}
+            {todayEntries.map((e) => (
+              <button key={e.clientId ?? e.id} className="list-row" onClick={() => setSheet({ entry: e })}>
+                <i className="swatch" style={{ background: GROUP_COLOR[pointsGroupOf(e.category)] }} />
+                <div className="grow">
+                  <div className="title">
+                    {e.name}
+                    {e.source === 'workout' && <span className="pill program act-pill">{t('Gym', 'Gym')}</span>}
+                  </div>
+                  <div className="sub">
+                    {e.durationMin} min
+                    {e.pending && <span className="sync-badge"> · {t('not synced', 'niet gesynchroniseerd')}</span>}
+                  </div>
+                </div>
+                <span className="num act-points">{points(e.points)}</span>
+              </button>
             ))}
           </div>
-          <Link className="btn block" style={{ marginTop: 10 }} to="/coach?ask=stall">
-            {t('Ask the coach what you can change', 'Vraag de coach wat je kunt veranderen')}
-          </Link>
-        </section>
-      )}
+        )}
+      </section>
+
+      <GymCard state={gymState.data} gym={gym} />
+
+      <ActivitySheet
+        open={!!sheet}
+        onClose={() => setSheet(null)}
+        types={types}
+        bodyWeightKg={summary.bodyWeightKg}
+        entry={sheet?.entry ?? null}
+        onSaved={() => setSheet(null)}
+        gym={gym}
+      />
+      <Sheet open={stepsOpen} onClose={() => setStepsOpen(false)} label={t('Steps', 'Stappen')}>
+        <StepsForm summary={summary} today={today} onSaved={() => setStepsOpen(false)} />
+      </Sheet>
+      <Fab label={t('Log activity', 'Activiteit loggen')} onClick={() => setSheet({ entry: null })} />
     </main>
+  );
+}
+
+/** One tap logs what you logged before, for today; Steps (and Other, when there is room) open a sheet. */
+function QuickLog({
+  shortcuts,
+  typeById,
+  today,
+  onSteps,
+  onOther,
+}: {
+  shortcuts: ActivityShortcut[];
+  typeById: Map<number, ActivityType>;
+  today: string;
+  onSteps: () => void;
+  onOther: () => void;
+}) {
+  const shown = shortcuts.flatMap((s) => {
+    const type = typeById.get(s.activityTypeId);
+    return type ? [{ ...s, type, points: calculateActivityPoints(type.met, s.durationMin) }] : [];
+  });
+  const log = async (s: (typeof shown)[number]) => {
+    await logActivity({ activityTypeId: s.activityTypeId, performedOn: today, durationMin: s.durationMin, note: '' });
+    toast(t(`Logged: ${s.type.name}, ${points(s.points)} points`, `Gelogd: ${s.type.name}, ${points(s.points)} punten`));
+  };
+  return (
+    <div className="quick-log">
+      {shown.map((s) => (
+        <button key={`${s.activityTypeId}-${s.durationMin}`} className="shortcut" onClick={() => void log(s)}>
+          <span className="title">{s.type.name}</span>
+          <span className="sub">
+            {s.durationMin} min · +{points(s.points)}
+          </span>
+        </button>
+      ))}
+      <button className="shortcut" onClick={onSteps}>
+        <span className="title">{t('Steps', 'Stappen')}</span>
+        <span className="sub">{t('day total', 'dagtotaal')}</span>
+      </button>
+      {/* The + button does the same; this tile only fills an empty spot in the grid. */}
+      {shown.length % 2 === 0 && (
+        <button className="shortcut" onClick={onOther}>
+          <span className="title">{t('Other activity', 'Andere activiteit')}</span>
+          <span className="sub">{t('pick from the list', 'kies uit de lijst')}</span>
+        </button>
+      )}
+    </div>
+  );
+}
+
+/** The gym as one way to earn points: start the next workout, carry on, or set it up. */
+function GymCard({ state, gym }: { state: TodayResponse | null; gym: GymStart | null }) {
+  if (!state) return null;
+  let body;
+  if (!state.hasProfile) {
+    body = (
+      <>
+        <p className="muted small" style={{ margin: 0 }}>
+          {t(
+            'Want a strength program that progresses by itself? Set up your profile; finished workouts count as points.',
+            'Wil je een krachtprogramma dat vanzelf zwaarder wordt? Stel je profiel in; afgeronde trainingen tellen als punten.',
+          )}
+        </p>
+        <Link className="btn block" to="/profile">
+          {t('Set up your profile', 'Profiel instellen')}
+        </Link>
+      </>
+    );
+  } else if (state.inProgressWorkoutId) {
+    body = (
+      <Link className="btn primary block" to={`/workout/${state.inProgressWorkoutId}`}>
+        {t('Continue workout', 'Verder met training')}
+      </Link>
+    );
+  } else if (state.program && state.nextDay && !state.program.isComplete && gym) {
+    const { program, nextDay } = state;
+    body = (
+      <>
+        <div>
+          <div className="spread">
+            <span className="muted small">
+              {t(`Workout ${program.workoutNumber} of ${program.totalWorkouts}`, `Training ${program.workoutNumber} van ${program.totalWorkouts}`)}
+            </span>
+            {state.isDeload && <span className="tag deload">Deload</span>}
+          </div>
+          <div className="gym-day">{nextDay.name}</div>
+          <div className="faint small">
+            {t(`${nextDay.exercises.length} exercises`, `${nextDay.exercises.length} oefeningen`)}
+            {nextDay.focus ? ` · ${nextDay.focus}` : ''}
+          </div>
+        </div>
+        <button className="btn primary block" onClick={gym.onStart}>
+          {t('Start workout', 'Start training')}
+        </button>
+      </>
+    );
+  } else {
+    body = (
+      <Link className="btn block" to="/fitness">
+        {state.program?.isComplete ? t('Make the next block', 'Maak het volgende blok') : t('Make my program', 'Maak mijn programma')}
+      </Link>
+    );
+  }
+  return (
+    <section className="section">
+      <div className="spread" style={{ marginBottom: 12 }}>
+        <h2>{t('Strength', 'Kracht')}</h2>
+        <Link to="/fitness" className="link-btn small">
+          {t('Fitness ›', 'Fitness ›')}
+        </Link>
+      </div>
+      <div className="panel stack">{body}</div>
+    </section>
   );
 }

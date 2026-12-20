@@ -10,6 +10,15 @@ import { Sheet, toast } from './ui.tsx';
 
 const QUICK_MINUTES = [15, 30, 45, 60];
 
+/** The next gym workout, offered at the top of the picker: a workout counts by itself once it is finished. */
+export interface GymStart {
+  /** The workout's name, e.g. "Full body A". */
+  name: string;
+  /** "Workout 3 of 12" or "In progress". */
+  sub: string;
+  onStart: () => void;
+}
+
 export function ActivitySheet({
   open,
   onClose,
@@ -17,6 +26,7 @@ export function ActivitySheet({
   bodyWeightKg,
   entry,
   onSaved,
+  gym,
 }: {
   open: boolean;
   onClose: () => void;
@@ -25,16 +35,29 @@ export function ActivitySheet({
   /** The entry to edit; none to log a new one. */
   entry: ShownEntry | null;
   onSaved: () => void;
+  gym?: GymStart | null;
 }) {
   if (!open) return null;
   return (
     <Sheet open onClose={onClose} label={entry ? t('Edit activity', 'Activiteit bewerken') : t('Log activity', 'Activiteit loggen')}>
-      <ActivityForm types={types} bodyWeightKg={bodyWeightKg} entry={entry} onDone={onSaved} />
+      <ActivityForm types={types} bodyWeightKg={bodyWeightKg} entry={entry} onDone={onSaved} gym={gym ?? null} />
     </Sheet>
   );
 }
 
-function ActivityForm({ types, bodyWeightKg, entry, onDone }: { types: ActivityType[]; bodyWeightKg: number | null; entry: ShownEntry | null; onDone: () => void }) {
+function ActivityForm({
+  types,
+  bodyWeightKg,
+  entry,
+  onDone,
+  gym,
+}: {
+  types: ActivityType[];
+  bodyWeightKg: number | null;
+  entry: ShownEntry | null;
+  onDone: () => void;
+  gym: GymStart | null;
+}) {
   const today = localDate();
   const [typeId, setTypeId] = useState<number | null>(entry?.activityTypeId ?? null);
   const [picking, setPicking] = useState(!entry);
@@ -60,6 +83,7 @@ function ActivityForm({ types, bodyWeightKg, entry, onDone }: { types: ActivityT
           setPicking(false);
         }}
         onCancel={entry || typeId ? () => setPicking(false) : undefined}
+        gym={entry ? null : gym}
       />
     );
   }
@@ -175,7 +199,17 @@ function ActivityForm({ types, bodyWeightKg, entry, onDone }: { types: ActivityT
 }
 
 /** Searchable list: recently used first, then every category in a fixed order. */
-export function ActivityPicker({ types, onPick, onCancel }: { types: ActivityType[]; onPick: (id: number) => void; onCancel?: () => void }) {
+export function ActivityPicker({
+  types,
+  onPick,
+  onCancel,
+  gym,
+}: {
+  types: ActivityType[];
+  onPick: (id: number) => void;
+  onCancel?: () => void;
+  gym?: GymStart | null;
+}) {
   const [query, setQuery] = useState('');
   const groups = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -213,6 +247,19 @@ export function ActivityPicker({ types, onPick, onCancel }: { types: ActivityTyp
         value={query}
         onChange={(e) => setQuery(e.target.value)}
       />
+      {gym && !query.trim() && (
+        <div className="list">
+          <button type="button" className="list-row" onClick={gym.onStart}>
+            <div className="grow">
+              <div className="title">{t('Start gym workout', 'Gymtraining starten')}</div>
+              <div className="sub">
+                {gym.name} · {gym.sub}
+              </div>
+            </div>
+            <span className="link-btn small">{t('Start', 'Start')}</span>
+          </button>
+        </div>
+      )}
       {groups.length === 0 && <p className="faint small">{t('Nothing found. Add your own activity in Profile.', 'Niets gevonden. Voeg een eigen activiteit toe bij Profiel.')}</p>}
       {groups.map((g) => (
         <div key={g.label} className="stack" style={{ gap: 6 }}>

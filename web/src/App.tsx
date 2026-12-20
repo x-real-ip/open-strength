@@ -10,6 +10,7 @@ import CoachPage from './pages/CoachPage.tsx';
 import ExerciseDetail from './pages/ExerciseDetail.tsx';
 import ExerciseGuidePage from './pages/ExerciseGuidePage.tsx';
 import ExercisesPage from './pages/ExercisesPage.tsx';
+import FitnessPage from './pages/FitnessPage.tsx';
 import LoginPage from './pages/LoginPage.tsx';
 import ProfilePage from './pages/ProfilePage.tsx';
 import ProgramPage from './pages/ProgramPage.tsx';
@@ -80,6 +81,7 @@ export default function App() {
       <div className={fullScreen ? 'shell' : 'shell with-nav'}>
       <Routes key={lang}>
         <Route path="/" element={<TodayPage />} />
+        <Route path="/fitness" element={<FitnessPage />} />
         <Route path="/program" element={<ProgramPage />} />
         <Route path="/progress" element={<ProgressPage />} />
         <Route path="/progress/:exerciseId" element={<ExerciseDetail />} />

@@ -4,7 +4,7 @@ import type { ExerciseCategory, ExercisePreference, ExerciseUsage, LibraryExerci
 import { api } from '../api.ts';
 import { IconBan, IconChevron, IconStar } from '../components/Icons.tsx';
 import { PreferenceMark } from '../components/PreferenceButtons.tsx';
-import { ErrorState, Loading, toast, useLoad } from '../components/ui.tsx';
+import { ErrorState, FitnessNav, Loading, toast, useLoad } from '../components/ui.tsx';
 import { CATEGORIES, categoryLabel, equipmentText, hasEquipment, MUSCLE_GROUPS, muscleLabel, relativeDay } from '../format.ts';
 import { getLang, t } from '../i18n.ts';
 import { loadExercises } from '../exercises.ts';
@@ -89,6 +89,7 @@ export default function ExercisesPage() {
 
   return (
     <main className="page">
+      <FitnessNav />
       <h1>{t('Exercises', 'Oefeningen')}</h1>
       <details className="why" style={{ margin: '8px 0 16px' }}>
         <summary>{t('How does this list work?', 'Hoe werkt deze lijst?')}</summary>

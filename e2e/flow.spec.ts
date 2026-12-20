@@ -1,4 +1,4 @@
-// The main flow in both languages: set up a profile, get a program, do a workout, read the summary.
+// The main flow in both languages: set up a profile, get a program, do a workout, log activity, use the menus.
 import { expect, test, type Page } from '@playwright/test';
 
 /** Fail the test on any error the page logs or throws. */
@@ -37,8 +37,9 @@ for (const lang of ['en', 'nl'] as const) {
     await expect(page.getByRole('heading', { level: 1 })).toContainText(T('Full body A/B for muscle growth', 'Full body A/B voor spiermassa'));
     await expect(page.getByText(T('Workout 1 of 12', 'Training 1 van 12'))).toBeVisible();
 
-    // Today: start the next workout.
+    // Today is about movement; the next gym workout is one of the ways to earn points.
     await page.goto('/');
+    await expect(page.getByRole('heading', { name: T('Strength', 'Kracht') })).toBeVisible();
     await page.getByRole('button', { name: T('Start workout', 'Start training') }).click();
     await expect(page).toHaveURL(/\/workout\/\d+$/);
 
@@ -69,9 +70,10 @@ for (const lang of ['en', 'nl'] as const) {
     await expect(page.getByText(T('Workout 2 of 12', 'Training 2 van 12'))).toBeVisible();
 
     // The finished workout counts as activity: 5 min (the minimum) of a strength circuit at 5.8 MET is 8 points.
-    await page.getByRole('link', { name: T('Activity this week', 'Beweging deze week') }).click();
+    await expect(page.locator('.today-points')).toHaveText('8');
+    await page.getByRole('navigation', { name: T('Main menu', 'Hoofdmenu') }).getByRole('link', { name: 'Week', exact: true }).click();
     await expect(page).toHaveURL(/\/activity$/);
-    await expect(page.getByRole('heading', { level: 1, name: T('Activity', 'Beweging') })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: 'Week' })).toBeVisible();
     await expect(page.getByRole('button', { name: /Strength circuit with supersets/ })).toContainText('Gym');
 
     // Log an activity: pick it, tap 60 minutes, see the points before saving.
@@ -91,6 +93,20 @@ for (const lang of ['en', 'nl'] as const) {
     await page.getByRole('button', { name: T('Save steps', 'Stappen opslaan') }).click();
     await expect(page.locator('.week-ring-label')).toContainText('225');
     await expect(page.getByText(T('475 to go', 'Nog 475'))).toBeVisible();
+
+    // Back on Today, what you logged by hand is one tap away: another hour of cycling.
+    const menu = page.getByRole('navigation', { name: T('Main menu', 'Hoofdmenu') });
+    await menu.getByRole('link', { name: T('Today', 'Vandaag'), exact: true }).click();
+    await page.locator('.quick-log').getByRole('button', { name: /Cycling, commute/ }).click();
+    await expect(page.locator('.today-points')).toHaveText('342');
+    await expect(page.locator('.week-ring-label')).toContainText('342');
+
+    // Strength training has its own section with the workout, program, exercises and progress.
+    await menu.getByRole('link', { name: 'Fitness', exact: true }).click();
+    await expect(page).toHaveURL(/\/fitness$/);
+    await expect(page.getByText(T('Workout 2 of 12', 'Training 2 van 12'))).toBeVisible();
+    await page.getByRole('navigation', { name: 'Fitness' }).getByRole('link', { name: T('Progress', 'Voortgang') }).click();
+    await expect(page.getByRole('heading', { level: 1, name: T('Progress', 'Voortgang') })).toBeVisible();
 
     // Without Open Nutrilog configured the profile says so, and nothing else changes.
     await page.goto('/profile');
