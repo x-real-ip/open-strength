@@ -8,7 +8,10 @@ import {
   getWeekRange,
   isoWeekOf,
   isValidIsoWeek,
+  behindPace,
   goalStreak,
+  localTime,
+  minutesForPoints,
   lastWeeks,
   localDate,
   pointsGroupOf,
@@ -98,6 +101,26 @@ test('lastWeeks ends with the current week, oldest first', () => {
   assert.equal(weeks[11].week, '2026-W51');
   assert.equal(weeks[0].week, '2026-W40');
   assert.equal(lastWeeks(3, '2027-01-05').map((w) => w.week).join(','), '2026-W52,2026-W53,2027-W01');
+});
+
+test('local clock time and the minutes it takes to earn some points', () => {
+  assert.equal(localTime('2026-12-20T19:05:00Z'), '20:05', 'winter: UTC+1');
+  assert.equal(localTime('2026-07-01T22:30:00Z'), '00:30', 'summer: UTC+2, past midnight');
+  assert.equal(minutesForPoints(6.8, 117), 60, 'an hour of cycling to work is 117 points');
+  assert.equal(minutesForPoints(3.5, 90), 90);
+  assert.equal(minutesForPoints(6.8, 1), 1);
+  assert.equal(minutesForPoints(5, 0), 0);
+  for (const [met, points] of [[2.3, 13], [9.3, 93], [4.8, 77]]) {
+    const m = minutesForPoints(met, points);
+    assert.ok(Math.round((met * m) / 3.5) >= points && Math.round((met * (m - 1)) / 3.5) < points, `${met} MET, ${points} points`);
+  }
+});
+
+test('behind the pace: fewer points than an even share of the goal so far', () => {
+  assert.equal(behindPace(299, 700, 3), true, 'Wednesday: 300 is on pace');
+  assert.equal(behindPace(300, 700, 3), false);
+  assert.equal(behindPace(699, 700, 7), true);
+  assert.equal(behindPace(0, 700, 1), true);
 });
 
 test('streak: weeks in a row with the goal reached; the week in progress only adds', () => {

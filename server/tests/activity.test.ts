@@ -223,7 +223,13 @@ test('streak: weeks in a row with the goal reached before the week shown', async
 });
 
 test('settings: weekly goal and the activity a gym workout counts as', async () => {
-  assert.deepEqual((await call('GET', '/api/activity/settings')).body, { weeklyPointsGoal: 700, defaultWorkoutActivityTypeId: byCode('02055').id });
+  assert.deepEqual((await call('GET', '/api/activity/settings')).body, {
+    weeklyPointsGoal: 700,
+    defaultWorkoutActivityTypeId: byCode('02055').id,
+    reminder: true,
+    reminderTime: '20:00',
+    goalPush: true,
+  });
   assert.equal((await call('PUT', '/api/activity/settings', { weeklyPointsGoal: 0 })).status, 400);
   assert.equal((await call('PUT', '/api/activity/settings', { defaultWorkoutActivityTypeId: 99999 })).status, 400);
   const saved = await call('PUT', '/api/activity/settings', { weeklyPointsGoal: 800 });

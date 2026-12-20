@@ -4,6 +4,7 @@ import { config } from './config.ts';
 import { aiConfigured, getAiSettings, loadAiSettings } from './services/aiSettings.ts';
 import { closeDb, openDb } from './db.ts';
 import { linked } from './services/nutrilog.ts';
+import { startActivityPush, stopActivityPush } from './services/activityPush.ts';
 
 await openDb(undefined, { migrate: config.migrateOnStart });
 await initAuth();
@@ -18,9 +19,13 @@ await app.listen({ port: config.port, host: config.host });
 
 if (linked()) app.log.info(`Open Nutrilog: ${config.integration.nutrilogUrl}`);
 
+// Movement notifications: the evening reminder and the weekly goal (services/activityPush.ts).
+startActivityPush((msg) => app.log.warn(msg));
+
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {
   process.on(signal, async () => {
     // Stop accepting requests, let in-flight ones finish, then close the pool.
+    stopActivityPush();
     await app.close();
     await closeDb();
     process.exit(0);
