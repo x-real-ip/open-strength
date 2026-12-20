@@ -8,6 +8,7 @@ import {
   getWeekRange,
   isoWeekOf,
   isValidIsoWeek,
+  goalStreak,
   lastWeeks,
   localDate,
   pointsGroupOf,
@@ -97,6 +98,16 @@ test('lastWeeks ends with the current week, oldest first', () => {
   assert.equal(weeks[11].week, '2026-W51');
   assert.equal(weeks[0].week, '2026-W40');
   assert.equal(lastWeeks(3, '2027-01-05').map((w) => w.week).join(','), '2026-W52,2026-W53,2027-W01');
+});
+
+test('streak: weeks in a row with the goal reached; the week in progress only adds', () => {
+  const w = (points: number) => ({ points, goal: 700 });
+  assert.equal(goalStreak([]), 0);
+  assert.equal(goalStreak([w(800), w(650), w(700), w(900)]), 2, 'counted back from the last week, up to the first miss');
+  assert.equal(goalStreak([w(800), w(699)]), 0);
+  assert.equal(goalStreak([w(800), w(900)], w(100)), 2, 'a week in progress below the goal does not break it');
+  assert.equal(goalStreak([w(800), w(900)], w(700)), 3);
+  assert.equal(goalStreak([w(500)], w(750)), 1);
 });
 
 test('a week adds up per day and per group; entries outside the week are left out', () => {

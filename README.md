@@ -185,6 +185,7 @@ One point is one minute of walking at 3.5 MET, or about 100 steps: 10,000 steps 
 - **Coach**: the AI coach is a movement and strength coach. Its first facts are this week's points per group (steps, cardio, strength, other), the goal and the four weeks before; gym progress follows. It advises on how to reach the goal, but the numbers always come from the app.
 - **Profile**: the weekly goal and your own activities come first under Profile, and work without a strength profile.
 - **Statistics**: Week shows the points of the last 12 weeks against the goal.
+- **Streak**: Today and Week show how many weeks in a row you reached the goal. The week in progress adds one once you reach it and never breaks the streak; the coach knows it too. Past weeks are measured against the current goal.
 - **One tap**: Today offers the activity + duration pairs you logged by hand most recently (`GET /api/activity/shortcuts`); a tap logs it again for today.
 
 All calculations live in one module, `shared/activityPoints.ts`, used by the server and (for the preview before saving) the app.

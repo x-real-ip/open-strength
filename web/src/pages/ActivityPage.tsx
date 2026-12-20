@@ -3,7 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { POINTS_GROUPS, addDays, getWeekRange, localDate } from '@shared/activityPoints.ts';
 import { api } from '../api.ts';
 import { dayLabel, GROUP_COLOR, groupName, points, withPending, type ShownEntry } from '../activity.ts';
-import { ActivityHistoryChart, DayBars, WeekRing } from '../components/ActivityCharts.tsx';
+import { ActivityHistoryChart, DayBars, Streak, WeekRing } from '../components/ActivityCharts.tsx';
 import { ActivitySheet } from '../components/ActivitySheet.tsx';
 import { StepsForm } from '../components/StepsForm.tsx';
 import { ErrorState, Fab, Loading, useLoad } from '../components/ui.tsx';
@@ -81,6 +81,7 @@ export default function ActivityPage() {
               </div>
             ))}
           </div>
+          <Streak before={summary.streakBefore} total={summary.total} goal={summary.goal} />
           {summary.pendingCount > 0 && (
             <span className="sync-badge">{t(`${summary.pendingCount} not synced`, `${summary.pendingCount} niet gesynchroniseerd`)}</span>
           )}

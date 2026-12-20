@@ -209,6 +209,19 @@ test('week summary and 12-week history add up stored points against the goal', a
   await call('PUT', `/api/steps/${monday}`, { steps: 0 });
 });
 
+test('streak: weeks in a row with the goal reached before the week shown', async () => {
+  const weekAgo = (n: number) => getWeekRange(new Date(Date.parse(`${thisWeek.start}T12:00:00Z`) - 7 * n * 86_400_000));
+  const [w1, w2, w4] = [weekAgo(1), weekAgo(2), weekAgo(4)];
+  for (const w of [w1, w2, w4]) await call('PUT', `/api/steps/${w.start}`, { steps: 70_000 });
+
+  assert.equal((await call('GET', '/api/activity/summary')).body.summary.streakBefore, 2, 'the week 3 ago was missed');
+  assert.equal((await call('GET', `/api/activity/summary?week=${w1.week}`)).body.summary.streakBefore, 1);
+  assert.match((await activityFacts('en'))!, /reached 2 week\(s\) in a row before this week/);
+
+  for (const w of [w1, w2, w4]) await call('PUT', `/api/steps/${w.start}`, { steps: 0 });
+  assert.equal((await call('GET', '/api/activity/summary')).body.summary.streakBefore, 0);
+});
+
 test('settings: weekly goal and the activity a gym workout counts as', async () => {
   assert.deepEqual((await call('GET', '/api/activity/settings')).body, { weeklyPointsGoal: 700, defaultWorkoutActivityTypeId: byCode('02055').id });
   assert.equal((await call('PUT', '/api/activity/settings', { weeklyPointsGoal: 0 })).status, 400);

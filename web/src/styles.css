@@ -2139,3 +2139,24 @@ details.why summary::-webkit-details-marker {
   line-height: 1.1;
   margin-top: 4px;
 }
+
+/* ---------- Streak: weeks in a row with the goal reached ---------- */
+
+.streak {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--chalk-2);
+}
+
+.streak-dot {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  border: 2px solid var(--plate-green);
+}
+
+.streak-dot.done {
+  background: var(--plate-green);
+}

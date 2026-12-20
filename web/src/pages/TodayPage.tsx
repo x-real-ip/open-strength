@@ -7,7 +7,7 @@ import { calculateActivityPoints, localDate, pointsGroupOf } from '@shared/activ
 import { api, logActivity } from '../api.ts';
 import { useInfo } from '../App.tsx';
 import { dayLabel, GROUP_COLOR, points, withPending, type ShownEntry } from '../activity.ts';
-import { WeekRing } from '../components/ActivityCharts.tsx';
+import { Streak, WeekRing } from '../components/ActivityCharts.tsx';
 import { ActivitySheet, type GymStart } from '../components/ActivitySheet.tsx';
 import { StepsForm } from '../components/StepsForm.tsx';
 import { ErrorState, Fab, Loading, Sheet, toast, useLoad } from '../components/ui.tsx';
@@ -76,6 +76,7 @@ export default function TodayPage() {
                 : t(`Weekly goal ${points(summary.goal)} points`, `Weekdoel ${points(summary.goal)} punten`)}
             </div>
           </div>
+          <Streak before={summary.streakBefore} total={summary.total} goal={summary.goal} />
           {summary.pendingCount > 0 && (
             <span className="sync-badge">{t(`${summary.pendingCount} not synced`, `${summary.pendingCount} niet gesynchroniseerd`)}</span>
           )}
