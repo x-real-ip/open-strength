@@ -1,6 +1,6 @@
 // JSON/CSV export and JSON import. Database-level backups (pg_dump, storage
 // snapshots) are handled outside the app.
-import { all, IDENTITY_TABLES, one, run, TABLES, tx } from '../db.ts';
+import { all, COMPENDIUM_2024_SEED, IDENTITY_TABLES, one, run, TABLES, tx } from '../db.ts';
 import { pick, UserError } from '../i18n.ts';
 import { getExercise } from './exercises.ts';
 
@@ -60,6 +60,8 @@ export async function importJson(data: any) {
     for (const t of IDENTITY_TABLES) {
       await run(`SELECT setval(pg_get_serial_sequence('${t}', 'id'), coalesce((SELECT max(id) FROM ${t}), 0) + 1, false)`, [], c);
     }
+    // Exports from before activity points have no activity types; put the Compendium list back.
+    await run(COMPENDIUM_2024_SEED, [], c);
   });
 }
 
