@@ -87,6 +87,9 @@ Working agreements for this repository (Open Strength; called Overload until the
 
 ## Activity points
 
+- Movement is the app's main purpose. Tabs: Today (activity dashboard; `/`), Week (`/activity`), Fitness, Coach,
+  Profile. Everything about strength training sits under Fitness: `/fitness`, `/program`, `/exercises`, `/progress` keep
+  their URLs and show `FitnessNav` at the top; the gym workout appears on Today as one way to earn points.
 - `points = MET × minutes / 3.5` (rounded per entry), steps `/ 100`; weekly goal 700 by default. Every calculation
   (points, kcal, ISO weeks in Europe/Amsterdam) lives in `shared/activityPoints.ts`, with tests in
   `server/tests/activityPoints.test.ts`. The server stores what it returns; the PWA uses it only for the preview and
