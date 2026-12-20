@@ -82,7 +82,9 @@ for (const lang of ['en', 'nl'] as const) {
     await expect(page.locator('.act-preview')).toContainText(T('117 points', '117 punten'));
     await expect(page.locator('.act-preview')).toContainText(T('estimate, gross', 'schatting, bruto'));
     await page.getByRole('button', { name: T('Save activity', 'Activiteit opslaan') }).click();
-    await expect(page.getByRole('button', { name: /Cycling, commute/ })).toContainText('117');
+    // The sheet closes once the entry is stored on the device.
+    await expect(page.getByRole('dialog')).toBeHidden();
+    await expect(page.locator('.list').getByRole('button', { name: /Cycling, commute/ })).toContainText('117');
 
     // Steps for today: 10,000 steps are 100 points.
     await page.getByLabel(T('Step total for the day', 'Stappentotaal van de dag')).fill('10000');
