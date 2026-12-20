@@ -12,9 +12,31 @@ const base = (size: number) => ({
   'aria-hidden': true,
 });
 
+/** A ring that is nearly closed: the week's points towards the goal. */
 export const IconToday = ({ size = 24 }: P) => (
   <svg {...base(size)}>
+    <path d="M12 3.5a8.5 8.5 0 1 1-7.4 4.3" />
+    <path d="M12 8v4l2.5 2.5" />
+  </svg>
+);
+
+/** Seven bars of different height: the week per day. */
+export const IconWeek = ({ size = 24 }: P) => (
+  <svg {...base(size)}>
+    <path d="M4 20h16M6 16v-3M9 16V9M12 16v-5M15 16V6M18 16v-4" />
+  </svg>
+);
+
+/** A dumbbell: the gym part of the app. */
+export const IconFitness = ({ size = 24 }: P) => (
+  <svg {...base(size)}>
     <path d="M6 7v10M18 7v10M3 9.5v5M21 9.5v5M6 12h12" />
+  </svg>
+);
+
+export const IconPlus = ({ size = 26 }: P) => (
+  <svg {...base(size)}>
+    <path d="M12 5v14M5 12h14" />
   </svg>
 );
 

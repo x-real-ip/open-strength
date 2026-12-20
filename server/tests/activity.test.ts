@@ -139,6 +139,23 @@ test('a changed custom MET leaves logged history as it was', async () => {
   await call('DELETE', `/api/activity-logs/${logged.id}`);
 });
 
+test('shortcuts: the activity + duration pairs logged by hand last, newest first, without gym workouts', async () => {
+  const log = async (code: string, durationMin: number) =>
+    (await call('POST', '/api/activity-logs', { activityTypeId: byCode(code).id, performedOn: today, durationMin })).body.entry.id as number;
+  const ids = [await log('01011', 30), await log('17160', 45), await log('01011', 60), await log('01011', 30)];
+  const custom = (await call('POST', '/api/activity-types', { name: 'Hidden later', category: 'other', met: 4 })).body.type;
+  const hiddenId = (await call('POST', '/api/activity-logs', { activityTypeId: custom.id, performedOn: today, durationMin: 20 })).body.entry.id;
+  await call('PATCH', `/api/activity-types/${custom.id}`, { isActive: false });
+
+  const { shortcuts } = (await call('GET', '/api/activity/shortcuts')).body;
+  assert.deepEqual(shortcuts, [
+    { activityTypeId: byCode('01011').id, durationMin: 30 },
+    { activityTypeId: byCode('01011').id, durationMin: 60 },
+    { activityTypeId: byCode('17160').id, durationMin: 45 },
+  ]);
+  for (const id of [...ids, hiddenId]) await call('DELETE', `/api/activity-logs/${id}`);
+});
+
 test('steps: one total per day that replaces the last; 10,000 steps are 100 points', async () => {
   assert.deepEqual((await call('PUT', `/api/steps/${today}`, { steps: 10_000 })).body.steps, { date: today, steps: 10_000, points: 100 });
   assert.equal((await call('PUT', `/api/steps/${today}`, { steps: 8_040 })).body.steps.points, 80);

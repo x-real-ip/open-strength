@@ -16,7 +16,7 @@ import {
   type PointsGroup,
   type WeekRange,
 } from '../../shared/activityPoints.ts';
-import type { ActivityHistoryWeek, ActivityLog, ActivitySettings, ActivityType, ActivityWeekSummary, DailySteps } from '../../shared/types.ts';
+import type { ActivityHistoryWeek, ActivityLog, ActivitySettings, ActivityShortcut, ActivityType, ActivityWeekSummary, DailySteps } from '../../shared/types.ts';
 import { all, getPool, getSetting, nowIso, one, run, type Queryable } from '../db.ts';
 import { UserError } from '../i18n.ts';
 import { getProfile } from './profile.ts';
@@ -182,6 +182,22 @@ export async function deleteLog(id: number): Promise<void> {
 }
 
 // --- Steps ---
+
+/**
+ * The activity + duration pairs logged by hand most recently, newest first: what you are likely to log again.
+ * Hidden types and gym workouts (they log themselves) are left out.
+ */
+export async function recentShortcuts(limit = 3): Promise<ActivityShortcut[]> {
+  return all<ActivityShortcut>(
+    `SELECT l.activity_type_id AS "activityTypeId", l.duration_min AS "durationMin"
+     FROM activity_logs l JOIN activity_types t ON t.id = l.activity_type_id
+     WHERE l.source = 'manual' AND t.is_active
+     GROUP BY l.activity_type_id, l.duration_min
+     ORDER BY max(l.created_at) DESC, max(l.id) DESC
+     LIMIT $1`,
+    [limit],
+  );
+}
 
 export async function putSteps(date: string, steps: number): Promise<DailySteps> {
   const points = calculateStepPoints(steps);

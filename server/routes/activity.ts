@@ -9,6 +9,7 @@ import {
   listActivityTypes,
   listLogs,
   putSteps,
+  recentShortcuts,
   saveActivitySettings,
   updateCustomType,
   updateLog,
@@ -82,6 +83,8 @@ export async function activityRoutes(app: FastifyInstance) {
     const { weeks } = z.object({ weeks: z.coerce.number().int().min(1).max(104).default(12) }).parse(req.query);
     return { weeks: await weekHistory(weeks) };
   });
+
+  app.get('/api/activity/shortcuts', async () => ({ shortcuts: await recentShortcuts() }));
 
   app.get('/api/activity/settings', async () => getActivitySettings());
 

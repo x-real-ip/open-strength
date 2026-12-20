@@ -2,6 +2,7 @@ import type {
   ActivityHistoryWeek,
   ActivityLog,
   ActivitySettings,
+  ActivityShortcut,
   ActivityType,
   ActivityWeekSummary,
   AiSettingsUpdate,
@@ -134,6 +135,7 @@ export const api = {
   activitySummary: (week?: string) =>
     cached(`summary:${week ?? 'current'}`, () => request<{ summary: ActivityWeekSummary }>('GET', `/api/activity/summary${week ? `?week=${week}` : ''}`)),
   activityHistory: (weeks = 12) => cached(`history:${weeks}`, () => request<{ weeks: ActivityHistoryWeek[] }>('GET', `/api/activity/history?weeks=${weeks}`)),
+  activityShortcuts: () => cached('shortcuts', () => request<{ shortcuts: ActivityShortcut[] }>('GET', '/api/activity/shortcuts')),
   activitySettings: () => cached('settings', () => request<ActivitySettings>('GET', '/api/activity/settings')),
   saveActivitySettings: (body: Partial<ActivitySettings>) => request<ActivitySettings>('PUT', '/api/activity/settings', body),
 };

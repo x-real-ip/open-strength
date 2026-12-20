@@ -505,6 +505,12 @@ export interface ActivityHistoryWeek {
   goal: number;
 }
 
+/** An activity and duration logged by hand recently: a one-tap shortcut on Today. */
+export interface ActivityShortcut {
+  activityTypeId: number;
+  durationMin: number;
+}
+
 export interface ActivitySettings {
   weeklyPointsGoal: number;
   /** Activity type a finished gym workout is logged as. */

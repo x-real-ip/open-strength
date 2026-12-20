@@ -1,10 +1,10 @@
 // The week's activity points: a ring for points against the goal, and a stacked bar per day split by group.
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
-import type { ActivityDay } from '@shared/types.ts';
+import type { ActivityDay, ActivityHistoryWeek } from '@shared/types.ts';
 import { POINTS_GROUPS } from '@shared/activityPoints.ts';
 import { dayLabel, GROUP_COLOR, groupName, points } from '../activity.ts';
-import { t } from '../i18n.ts';
+import { locale, t } from '../i18n.ts';
+import { BarChart } from './Charts.tsx';
 
 /** Points this week against the weekly goal. The ring fills to the goal; past it, it stays full. */
 export function WeekRing({ total, goal, size = 132 }: { total: number; goal: number; size?: number }) {
@@ -38,16 +38,6 @@ export function WeekRing({ total, goal, size = 132 }: { total: number; goal: num
         <div className="value num">{points(total)}</div>
         <div className="faint small">/ {points(goal)}</div>
       </div>
-    </div>
-  );
-}
-
-/** Thin bar for small places (the Today card). */
-export function WeekMeter({ total, goal }: { total: number; goal: number }) {
-  const share = goal > 0 ? Math.min(1, total / goal) : 0;
-  return (
-    <div className="meter act" role="presentation">
-      <span className={share >= 1 ? 'done' : ''} style={{ width: `${share * 100}%` }} />
     </div>
   );
 }
@@ -172,22 +162,23 @@ export function DayBars({ days, goal, today }: { days: ActivityDay[]; goal: numb
   );
 }
 
-/** Compact week progress for the Today screen; links to the full overview. */
-export function ActivityTodayCard({ total, goal, pending }: { total: number; goal: number; pending: number }) {
-  const left = Math.max(0, goal - total);
+/** Activity points per week over the last 12 weeks, with the weekly goal as a dashed line. */
+export function ActivityHistoryChart({ weeks }: { weeks: ActivityHistoryWeek[] }) {
+  if (!weeks.length) return null;
+  const goal = weeks[weeks.length - 1].goal;
+  const reached = weeks.filter((w) => w.points >= w.goal).length;
   return (
-    <Link to="/activity" className="panel act-card">
-      <div className="spread">
-        <h3>{t('Activity this week', 'Beweging deze week')}</h3>
-        <span className="small">
-          <b className="num">{points(total)}</b> <span className="faint">/ {points(goal)}</span>
-        </span>
-      </div>
-      <WeekMeter total={total} goal={goal} />
-      <div className="spread faint small">
-        <span>{left > 0 ? t(`${points(left)} points to go`, `Nog ${points(left)} punten`) : t('Goal reached', 'Doel gehaald')}</span>
-        {pending > 0 ? <span className="sync-badge">{t(`${pending} not synced`, `${pending} niet gesynchroniseerd`)}</span> : <span>{t('Log activity ›', 'Activiteit loggen ›')}</span>}
-      </div>
-    </Link>
+    <section className="section stack">
+      <BarChart
+        title={t('Activity points per week', 'Bewegingspunten per week')}
+        sub={t(`Last 12 weeks; dashed line: goal ${points(goal)} (reached ${reached}×)`, `Laatste 12 weken; stippellijn: doel ${points(goal)} (${reached}× gehaald)`)}
+        target={goal}
+        data={weeks.map((w) => ({
+          label: new Date(`${w.start}T12:00:00Z`).toLocaleDateString(locale(), { day: 'numeric', month: 'short', timeZone: 'UTC' }),
+          value: w.points,
+          detail: t(`${points(w.points)} of ${points(w.goal)} points`, `${points(w.points)} van ${points(w.goal)} punten`),
+        }))}
+      />
+    </section>
   );
 }

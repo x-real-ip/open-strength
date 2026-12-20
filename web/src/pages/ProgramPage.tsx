@@ -5,7 +5,7 @@ import { api } from '../api.ts';
 import { useInfo } from '../App.tsx';
 import { IconChevron } from '../components/Icons.tsx';
 import { ProgramExplanationView, ProgramLookahead } from '../components/ProgramLookahead.tsx';
-import { DecisionTag, ErrorState, Loading, Sheet, toast, useLoad } from '../components/ui.tsx';
+import { DecisionTag, ErrorState, FitnessNav, Loading, Sheet, toast, useLoad } from '../components/ui.tsx';
 import { kg, repRange, rest, supersetLabels } from '../format.ts';
 import { t } from '../i18n.ts';
 import { addStep } from '../workoutMath.ts';
@@ -50,6 +50,7 @@ export default function ProgramPage() {
   if (!program) {
     return (
       <main className="page">
+        <FitnessNav />
         <div className="page-head">
           <h1>{t('Program', 'Programma')}</h1>
         </div>
@@ -73,6 +74,7 @@ export default function ProgramPage() {
 
   return (
     <main className="page">
+      <FitnessNav />
       <div className="page-head" style={{ display: 'block' }}>
         <div className="muted small">
           {program.isComplete

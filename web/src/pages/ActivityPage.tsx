@@ -1,20 +1,26 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { POINTS_GROUPS, addDays, getWeekRange, localDate, calculateStepPoints } from '@shared/activityPoints.ts';
-import { api, setSteps } from '../api.ts';
+import { POINTS_GROUPS, addDays, getWeekRange, localDate } from '@shared/activityPoints.ts';
+import { api } from '../api.ts';
 import { dayLabel, GROUP_COLOR, groupName, points, withPending, type ShownEntry } from '../activity.ts';
-import { DayBars, WeekRing } from '../components/ActivityCharts.tsx';
+import { ActivityHistoryChart, DayBars, WeekRing } from '../components/ActivityCharts.tsx';
 import { ActivitySheet } from '../components/ActivitySheet.tsx';
-import { ErrorState, Loading, toast, useLoad } from '../components/ui.tsx';
+import { StepsForm } from '../components/StepsForm.tsx';
+import { ErrorState, Fab, Loading, useLoad } from '../components/ui.tsx';
+import { useGymStart } from '../gym.ts';
 import { t } from '../i18n.ts';
 
-/** Week overview of activity points: progress to the goal, points per day, steps, and the week's entries. */
+/** Week overview of activity points: progress to the goal, points per day, steps, the week's entries and earlier weeks. */
 export default function ActivityPage() {
   const [params, setParams] = useSearchParams();
   const today = localDate();
   const current = getWeekRange(today);
   const week = params.get('week') ?? current.week;
   const { data, error, loading, reload } = useLoad(() => Promise.all([api.activitySummary(week === current.week ? undefined : week), api.activityTypes()]), [week]);
+  // Loaded after the page: the weeks before, and the next gym workout for the log sheet.
+  const history = useLoad(() => api.activityHistory(12).catch(() => null));
+  const gymState = useLoad(() => api.today().catch(() => null));
+  const gym = useGymStart(gymState.data);
   // Re-render when the queue changes; reload once it has been sent.
   const [, setTick] = useState(0);
   useEffect(() => {
@@ -43,9 +49,9 @@ export default function ActivityPage() {
   };
 
   return (
-    <main className="page">
+    <main className="page with-fab">
       <div className="page-head">
-        <h1>{t('Activity', 'Beweging')}</h1>
+        <h1>{t('Week', 'Week')}</h1>
         <div className="row week-nav">
           <button className="icon-btn" aria-label={t('Previous week', 'Vorige week')} onClick={() => goWeek(-1)}>
             ‹
@@ -81,15 +87,13 @@ export default function ActivityPage() {
         </div>
       </section>
 
-      <button className="btn primary big block" style={{ marginTop: 16 }} onClick={() => setSheet({ entry: null })}>
-        {t('Log activity', 'Activiteit loggen')}
-      </button>
-
       <StepsForm summary={summary} today={today} key={summary.week} />
 
       <section className="section">
         <DayBars days={summary.days} goal={summary.goal} today={today} />
       </section>
+
+      {history.data && <ActivityHistoryChart weeks={history.data.weeks} />}
 
       <section className="section">
         <h2 style={{ marginBottom: 12 }}>{isCurrent ? t('This week', 'Deze week') : t('That week', 'Die week')}</h2>
@@ -150,7 +154,9 @@ export default function ActivityPage() {
         bodyWeightKg={summary.bodyWeightKg}
         entry={sheet?.entry ?? null}
         onSaved={() => setSheet(null)}
+        gym={gym}
       />
+      <Fab label={t('Log activity', 'Activiteit loggen')} onClick={() => setSheet({ entry: null })} />
     </main>
   );
 }
@@ -160,60 +166,4 @@ type Row = { kind: 'entry'; date: string; entry: ShownEntry } | { kind: 'steps';
 function mergedRows(entries: ShownEntry[], steps: { date: string; steps: number; points: number }[]): Row[] {
   const rows: Row[] = [...entries.map((entry) => ({ kind: 'entry' as const, date: entry.performedOn, entry })), ...steps.map((s) => ({ kind: 'steps' as const, ...s }))];
   return rows.sort((a, b) => b.date.localeCompare(a.date));
-}
-
-/** The step total of one day of the week; a new value replaces the old one. */
-function StepsForm({ summary, today }: { summary: ReturnType<typeof withPending>; today: string }) {
-  const days = useMemo(() => summary.days.map((d) => d.date).filter((d) => d <= today), [summary.days, today]);
-  const [date, setDate] = useState(days.includes(today) ? today : days[days.length - 1]);
-  const stored = summary.steps.find((s) => s.date === date)?.steps;
-  const [value, setValue] = useState('');
-  const steps = parseInt(value, 10);
-  const valid = Number.isInteger(steps) && steps >= 0 && steps <= 200_000;
-  if (!date) return null;
-
-  const submit = async (e: FormEvent) => {
-    e.preventDefault();
-    if (!valid) return;
-    await setSteps(date, steps);
-    setValue('');
-    toast(t(`Steps saved: ${points(calculateStepPoints(steps))} points`, `Stappen opgeslagen: ${points(calculateStepPoints(steps))} punten`));
-  };
-
-  return (
-    <section className="section stack">
-      <div className="spread">
-        <h2>{t('Steps', 'Stappen')}</h2>
-        <select className="select compact" aria-label={t('Day', 'Dag')} value={date} onChange={(e) => setDate(e.target.value)}>
-          {days.map((d) => (
-            <option key={d} value={d}>
-              {d === today ? t('Today', 'Vandaag') : dayLabel(d, { weekday: 'long', day: 'numeric' })}
-            </option>
-          ))}
-        </select>
-      </div>
-      <form className="row" style={{ gap: 8 }} onSubmit={submit}>
-        <input
-          className="input num"
-          type="number"
-          inputMode="numeric"
-          min={0}
-          max={200000}
-          step={1}
-          placeholder={stored !== undefined ? points(stored) : t('Steps that day', 'Stappen die dag')}
-          aria-label={t('Step total for the day', 'Stappentotaal van de dag')}
-          value={value}
-          onChange={(e) => setValue(e.target.value)}
-          style={{ flex: 1 }}
-        />
-        <button className="btn primary" disabled={!valid}>
-          {t('Save steps', 'Stappen opslaan')}
-        </button>
-      </form>
-      <p className="faint small" style={{ margin: 0 }}>
-        {valid ? `${points(calculateStepPoints(steps))} ${t('points', 'punten')}. ` : ''}
-        {t("Don't log walking minutes for steps already counted here.", 'Log geen wandelminuten voor stappen die hier al meetellen.')}
-      </p>
-    </section>
-  );
 }

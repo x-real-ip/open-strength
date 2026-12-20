@@ -273,7 +273,7 @@ export default function WorkoutPage() {
     <main className="page no-nav">
       <div className="wk-top">
         <div className="bar">
-          <button className="icon-btn" onClick={() => navigate('/')} aria-label={t('Leave workout (progress is kept)', 'Training verlaten (voortgang blijft bewaard)')}>
+          <button className="icon-btn" onClick={() => navigate('/fitness')} aria-label={t('Leave workout (progress is kept)', 'Training verlaten (voortgang blijft bewaard)')}>
             <IconClose />
           </button>
           <div className="title">

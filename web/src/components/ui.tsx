@@ -1,17 +1,24 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { NavLink } from 'react-router-dom';
+import { NavLink, useLocation } from 'react-router-dom';
 import type { Decision } from '@shared/types.ts';
 import { decisionLabel, versionLabel } from '../format.ts';
 import { t } from '../i18n.ts';
-import { IconCoach, IconExercises, IconProfile, IconProgram, IconProgress, IconToday } from './Icons.tsx';
+import { IconCoach, IconFitness, IconPlus, IconProfile, IconToday, IconWeek } from './Icons.tsx';
 
-/** Bottom tab bar on phones; a sidebar with the logo and version on wide screens (see styles.css). */
+/** The pages of the Fitness section; the tab stays lit on any of them. */
+const FITNESS_PATHS = ['/fitness', '/program', '/exercises', '/progress'];
+const inFitness = (path: string) => FITNESS_PATHS.some((p) => path === p || path.startsWith(`${p}/`));
+
+/**
+ * Bottom tab bar on phones; a sidebar with the logo and version on wide screens (see styles.css). Movement comes
+ * first; everything about strength training lives under Fitness.
+ */
 export function BottomNav({ version }: { version: string }) {
+  const { pathname } = useLocation();
   const items = [
     { to: '/', label: t('Today', 'Vandaag'), icon: <IconToday /> },
-    { to: '/program', label: t('Program', 'Programma'), icon: <IconProgram /> },
-    { to: '/exercises', label: t('Exercises', 'Oefeningen'), icon: <IconExercises /> },
-    { to: '/progress', label: t('Progress', 'Voortgang'), icon: <IconProgress /> },
+    { to: '/activity', label: t('Week', 'Week'), icon: <IconWeek /> },
+    { to: '/fitness', label: t('Fitness', 'Fitness'), icon: <IconFitness />, active: inFitness(pathname) },
     { to: '/coach', label: t('Coach', 'Coach'), icon: <IconCoach /> },
     { to: '/profile', label: t('Profile', 'Profiel'), icon: <IconProfile /> },
   ];
@@ -21,12 +28,40 @@ export function BottomNav({ version }: { version: string }) {
         OPEN STRENGTH <span className="version">{versionLabel(version)}</span>
       </div>
       {items.map((i) => (
-        <NavLink key={i.to} to={i.to} end={i.to === '/'} className={({ isActive }) => (isActive ? 'active' : '')}>
+        <NavLink key={i.to} to={i.to} end={i.to === '/'} className={({ isActive }) => (isActive || i.active ? 'active' : '')}>
           {i.icon}
           {i.label}
         </NavLink>
       ))}
     </nav>
+  );
+}
+
+/** Tabs at the top of the Fitness pages: the workout, the program, the exercise library and strength progress. */
+export function FitnessNav() {
+  const items = [
+    { to: '/fitness', label: t('Training', 'Training') },
+    { to: '/program', label: t('Program', 'Programma') },
+    { to: '/exercises', label: t('Exercises', 'Oefeningen') },
+    { to: '/progress', label: t('Progress', 'Voortgang') },
+  ];
+  return (
+    <nav className="subnav" aria-label={t('Fitness', 'Fitness')}>
+      {items.map((i) => (
+        <NavLink key={i.to} to={i.to} end className={({ isActive }) => (isActive ? 'active' : '')}>
+          {i.label}
+        </NavLink>
+      ))}
+    </nav>
+  );
+}
+
+/** The round button at the bottom right that opens the log sheet. */
+export function Fab({ label, onClick }: { label: string; onClick: () => void }) {
+  return (
+    <button className="fab" aria-label={label} title={label} onClick={onClick}>
+      <IconPlus />
+    </button>
   );
 }
 
