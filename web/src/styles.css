@@ -21,6 +21,12 @@
   --plate-red: #e5645a;
   --plate-blue: #5b97f2;
   --data: #8b7cf0;
+  /* Activity groups, in stack order (steps, cardio, strength, other); adjacent pairs checked for colour-blind
+     separation on --deck. */
+  --act-steps: #9887ef;
+  --act-cardio: #e76624;
+  --act-strength: #00a888;
+  --act-other: #d28e05;
 
   --display: 'Barlow Condensed', 'Arial Narrow', sans-serif;
   --body: 'Barlow', system-ui, sans-serif;
@@ -1826,4 +1832,195 @@ details.why summary::-webkit-details-marker {
 .stall-note {
   margin-top: 4px;
   color: var(--plate-yellow);
+}
+
+/* ---------- Activity points ---------- */
+
+.chart .target {
+  stroke: var(--chalk-2);
+  stroke-width: 1.5;
+  stroke-dasharray: 4 4;
+  pointer-events: none;
+}
+
+.chart .axis.today {
+  fill: var(--chalk);
+  font-weight: 600;
+}
+
+.chart .legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin-top: 8px;
+  font-size: 13px;
+  color: var(--chalk-2);
+}
+
+.chart .legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.chart .legend i,
+.swatch {
+  display: inline-block;
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+}
+
+.data-table {
+  width: 100%;
+  margin-top: 6px;
+  border-collapse: collapse;
+}
+
+.data-table th,
+.data-table td {
+  padding: 4px 0;
+  text-align: right;
+  font-weight: 400;
+}
+
+.data-table th {
+  color: var(--chalk-3);
+}
+
+.data-table td:first-child,
+.data-table th:first-child {
+  text-align: left;
+}
+
+.data-table tr {
+  border-top: 1px solid var(--rule);
+}
+
+.act-hero {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: 18px;
+}
+
+.act-left {
+  font-family: var(--display);
+  font-size: 26px;
+  font-weight: 600;
+  line-height: 1.1;
+}
+
+.act-groups .grow {
+  flex: 1;
+}
+
+.week-ring {
+  position: relative;
+}
+
+.week-ring svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.week-ring .track {
+  stroke: var(--deck-2);
+}
+
+.week-ring .fill {
+  stroke: var(--chalk);
+}
+
+.week-ring .fill.done {
+  stroke: var(--plate-green);
+}
+
+.week-ring-label {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  text-align: center;
+  line-height: 1.1;
+}
+
+.week-ring-label .value {
+  font-size: 32px;
+  font-weight: 600;
+}
+
+.meter.act span {
+  background: var(--chalk);
+}
+
+.meter.act span.done {
+  background: var(--plate-green);
+}
+
+.act-card {
+  display: grid;
+  gap: 10px;
+  text-decoration: none;
+}
+
+.act-points {
+  font-size: 22px;
+  font-weight: 600;
+}
+
+.act-pill {
+  margin-left: 8px;
+  vertical-align: 2px;
+}
+
+.act-preview {
+  min-height: 40px;
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.act-preview .value {
+  font-size: 32px;
+  font-weight: 600;
+}
+
+.week-nav {
+  gap: 4px;
+}
+
+.week-nav .icon-btn {
+  font-size: 22px;
+}
+
+.week-nav .icon-btn:disabled {
+  opacity: 0.35;
+}
+
+.toggle.quick {
+  min-width: 48px;
+  padding: 0 12px;
+}
+
+.select.compact {
+  width: auto;
+  min-height: 40px;
+  padding: 6px 10px;
+  font-size: 15px;
+}
+
+.list-row.picked {
+  background: var(--deck-2);
+  border-radius: var(--r-control);
+  border-top: 0;
+}
+
+.group-label {
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  font-size: 12px;
 }

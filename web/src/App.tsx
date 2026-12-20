@@ -1,9 +1,10 @@
 import { createContext, useContext, useEffect, useState } from 'react';
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import type { AppInfo, Language } from '@shared/types.ts';
-import { api, flushQueue } from './api.ts';
+import { api, flushActivity, flushQueue } from './api.ts';
 import { getLang, setLang } from './i18n.ts';
 import { BottomNav, ErrorState, Loading, ToastHost } from './components/ui.tsx';
+import ActivityPage from './pages/ActivityPage.tsx';
 import AiPage from './pages/AiPage.tsx';
 import CoachPage from './pages/CoachPage.tsx';
 import ExerciseDetail from './pages/ExerciseDetail.tsx';
@@ -55,7 +56,10 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (info?.authenticated) void flushQueue();
+    if (info?.authenticated) {
+      void flushQueue();
+      void flushActivity();
+    }
   }, [info?.authenticated]);
 
   if (error) return <ErrorState message={error} onRetry={load} />;
@@ -81,6 +85,7 @@ export default function App() {
         <Route path="/progress/:exerciseId" element={<ExerciseDetail />} />
         <Route path="/exercises" element={<ExercisesPage />} />
         <Route path="/exercises/:exerciseId" element={<ExerciseGuidePage />} />
+        <Route path="/activity" element={<ActivityPage />} />
         <Route path="/coach" element={<CoachPage />} />
         <Route path="/profile" element={<ProfilePage />} />
         <Route path="/ai" element={<AiPage />} />
