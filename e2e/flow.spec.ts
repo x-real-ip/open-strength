@@ -99,7 +99,7 @@ for (const lang of ['en', 'nl'] as const) {
     await menu.getByRole('link', { name: T('Today', 'Vandaag'), exact: true }).click();
     await page.locator('.quick-log').getByRole('button', { name: /Cycling, commute/ }).click();
     await expect(page.locator('.today-points')).toHaveText('342');
-    await expect(page.locator('.week-ring-label')).toContainText('342');
+    await expect(page.locator('.week-strip-total')).toHaveText('342');
 
     // Strength training has its own section with the workout, program, exercises and progress.
     await menu.getByRole('link', { name: 'Fitness', exact: true }).click();
