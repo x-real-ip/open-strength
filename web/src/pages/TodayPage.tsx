@@ -1,5 +1,5 @@
-// Today: the week's points towards the goal, what you did today, one-tap logging, and the next gym workout as one
-// of the ways to earn points.
+// Today is for logging: the week in one line (the ring and breakdown are on Week), one-tap logging for today, what
+// is logged today so far, and the next gym workout as one of the ways to earn points.
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import type { ActivityShortcut, ActivityType, TodayResponse } from '@shared/types.ts';
@@ -7,7 +7,6 @@ import { calculateActivityPoints, localDate, pointsGroupOf } from '@shared/activ
 import { api, logActivity } from '../api.ts';
 import { useInfo } from '../App.tsx';
 import { dayLabel, GROUP_COLOR, points, stepsLabel, withPending, type ShownEntry } from '../activity.ts';
-import { Streak, WeekRing } from '../components/ActivityCharts.tsx';
 import { ActivitySheet, type GymStart } from '../components/ActivitySheet.tsx';
 import { StepsForm } from '../components/StepsForm.tsx';
 import { ErrorState, Fab, Loading, Sheet, toast, useLoad } from '../components/ui.tsx';
@@ -72,39 +71,47 @@ export default function TodayPage() {
         <span className="faint small">{dayLabel(today, { weekday: 'long', day: 'numeric', month: 'long' })}</span>
       </div>
 
-      <section className="panel act-hero">
-        <WeekRing total={summary.total} goal={summary.goal} />
-        <div className="stack" style={{ gap: 8 }}>
-          <div>
-            <div className="act-left">{left > 0 ? t(`${points(left)} to go`, `Nog ${points(left)}`) : t('Goal reached', 'Doel gehaald')}</div>
-            <div className="faint small">
-              {left > 0
-                ? t(`About ${points(perDay)} a day keeps you on track`, `Zo'n ${points(perDay)} per dag houdt je op schema`)
-                : t(`Weekly goal ${points(summary.goal)} points`, `Weekdoel ${points(summary.goal)} punten`)}
-            </div>
-          </div>
-          <Streak before={summary.streakBefore} total={summary.total} goal={summary.goal} />
-          {summary.pendingCount > 0 && (
-            <span className="sync-badge">{t(`${summary.pendingCount} not synced`, `${summary.pendingCount} niet gesynchroniseerd`)}</span>
-          )}
-          <Link to="/activity" className="link-btn small">
-            {t('This week ›', 'Deze week ›')}
-          </Link>
+      {/* The week in one line: the ring and the breakdown live on Week, so Today stays about logging. */}
+      <Link to="/activity" className="panel week-strip" aria-label={t(`${points(summary.total)} of ${points(summary.goal)} points this week`, `${points(summary.total)} van ${points(summary.goal)} punten deze week`)}>
+        <div className="spread">
+          <span className="small">
+            <span className="faint">{t('This week', 'Deze week')}</span>{' '}
+            <b className="num week-strip-total">{points(summary.total)}</b> <span className="faint">/ {points(summary.goal)}</span>
+          </span>
+          <span className="link-btn small">{t('Week ›', 'Week ›')}</span>
         </div>
+        <div className="week-strip-bar" aria-hidden="true">
+          <i className={summary.total >= summary.goal ? 'done' : ''} style={{ width: `${summary.goal > 0 ? Math.min(100, (summary.total / summary.goal) * 100) : 0}%` }} />
+        </div>
+        <div className="faint small">
+          {left > 0
+            ? t(`${points(left)} to go · about ${points(perDay)} a day keeps you on track`, `Nog ${points(left)} · zo'n ${points(perDay)} per dag houdt je op schema`)
+            : t('Weekly goal reached', 'Weekdoel gehaald')}
+          {summary.pendingCount > 0 && (
+            <span className="sync-badge"> · {t(`${summary.pendingCount} not synced`, `${summary.pendingCount} niet gesynchroniseerd`)}</span>
+          )}
+        </div>
+      </Link>
+
+      <section className="section">
+        <h2>{t('Log for today', 'Loggen voor vandaag')}</h2>
+        <p className="faint small" style={{ margin: '4px 0 12px' }}>
+          {t('One tap adds it to today. Earlier day? Use + and pick the date.', 'Eén tik zet het op vandaag. Andere dag? Gebruik + en kies de datum.')}
+        </p>
+        <QuickLog shortcuts={shortcuts.data?.shortcuts ?? []} typeById={typeById} today={today} onSteps={() => setStepsOpen(true)} onOther={() => setSheet({ entry: null })} />
       </section>
 
       <section className="section">
         <div className="spread" style={{ marginBottom: 12 }}>
-          <h2>{t('Today', 'Vandaag')}</h2>
+          <h2>{t('Logged today', 'Gelogd vandaag')}</h2>
           <span className="small">
             <b className="num today-points">{points(day?.total ?? 0)}</b> <span className="faint">{t('points', 'punten')}</span>
           </span>
         </div>
-        <QuickLog shortcuts={shortcuts.data?.shortcuts ?? []} typeById={typeById} today={today} onSteps={() => setStepsOpen(true)} onOther={() => setSheet({ entry: null })} />
         {todayEntries.length === 0 && !todaySteps ? (
           <p className="faint small">{t('Nothing logged today yet.', 'Vandaag nog niets gelogd.')}</p>
         ) : (
-          <div className="list" style={{ marginTop: 12 }}>
+          <div className="list">
             {todaySteps && (
               <button className="list-row" onClick={() => setStepsOpen(true)}>
                 <i className="swatch" style={{ background: GROUP_COLOR.steps }} />
@@ -180,20 +187,26 @@ function QuickLog({
     <div className="quick-log">
       {shown.map((s) => (
         <button key={`${s.activityTypeId}-${s.durationMin}`} className="shortcut" onClick={() => void log(s)}>
-          <span className="title">{s.type.name}</span>
+          <span className="title">
+            <span className="shortcut-plus" aria-hidden="true">+</span> {s.type.name}
+          </span>
           <span className="sub">
             {s.durationMin} min · +{points(s.points)}
           </span>
         </button>
       ))}
       <button className="shortcut" onClick={onSteps}>
-        <span className="title">{t('Steps', 'Stappen')}</span>
+        <span className="title">
+          <span className="shortcut-plus" aria-hidden="true">+</span> {t('Steps', 'Stappen')}
+        </span>
         <span className="sub">{t('day total', 'dagtotaal')}</span>
       </button>
       {/* The + button does the same; this tile only fills an empty spot in the grid. */}
       {shown.length % 2 === 0 && (
         <button className="shortcut" onClick={onOther}>
-          <span className="title">{t('Other activity', 'Andere activiteit')}</span>
+          <span className="title">
+            <span className="shortcut-plus" aria-hidden="true">+</span> {t('Other activity', 'Andere activiteit')}
+          </span>
           <span className="sub">{t('pick from the list', 'kies uit de lijst')}</span>
         </button>
       )}
