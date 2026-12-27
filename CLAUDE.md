@@ -12,7 +12,8 @@ Working agreements for this repository (Open Strength; called Overload until the
     Text that is stored (engine reasons, rule-based program/day names) is stored with both languages via
     `encode()` and read back with `pick()`, so switching language also covers existing data.
   - Curated exercises: English steps in `exerciseGuideEn.ts`, Dutch in `exerciseGuide.ts`; `localizeExercise`.
-    Imported free-exercise-db exercises keep their English text in both languages.
+    Exercise names are English in both languages, also in AI text. Imported free-exercise-db exercises keep
+    all their text in English.
   - The AI writes in the profile's language (`AI_LANGUAGE` in `server/i18n.ts`).
 
 ## Name

@@ -60,7 +60,7 @@ export async function getToday(profile: Profile | null): Promise<TodayResponse> 
     inProgressWorkoutId: inProgress?.id ?? null,
     lastWorkout: last ? { id: last.id, dayName: pick(last.day_name, langOf(profile)), finishedAt: last.finished_at } : null,
     workoutsThisWeek: thisWeek,
-    stalled: await detectStalls(langOf(profile)),
+    stalled: await detectStalls(),
   };
 }
 
@@ -361,7 +361,7 @@ export async function getSummary(id: number, profile: Profile | null): Promise<W
     result.push({
       programExerciseId: o.program_exercise_id,
       exerciseId: o.exercise_id,
-      name: exerciseName(o.exercise_id, lang),
+      name: exerciseName(o.exercise_id),
       decision: o.decision,
       fromWeight: o.from_weight,
       nextWeight: o.next_weight,

@@ -7,7 +7,7 @@ import { GUIDES } from './exerciseGuide.ts';
 import { GUIDES_EN } from './exerciseGuideEn.ts';
 import { freeExerciseDb } from './freeExerciseDb.ts';
 
-// Everything here is English; `localizeExercise` swaps in the Dutch name, steps and notes from GUIDES.
+// Everything here is English; `localizeExercise` swaps in the Dutch steps and notes from GUIDES. Names stay English.
 type Def = Omit<ExerciseDef, 'secondary' | 'steps' | 'photos' | 'photoNote' | 'category' | 'source' | 'programmable'> & {
   secondary?: MuscleGroup[];
 };
@@ -136,23 +136,22 @@ const libraryById = new Map(LIBRARY.map((e) => [e.id, e]));
 const WEIGHT_NOTE_NL: Record<string, string> = { 'per hand': 'per hand', 'per side': 'per kant', 'one dumbbell': 'één dumbbell' };
 
 /**
- * The exercise in the given language. Curated exercises have a Dutch name, steps and photo note;
- * imported ones keep their English text in both languages.
+ * The exercise in the given language. Curated exercises have Dutch steps and a Dutch photo note; names, and all text
+ * of imported exercises, are English in both languages.
  */
 export function localizeExercise<T extends LibraryExercise>(ex: T, lang: Lang): T {
   if (lang === 'en') return ex;
   const g = ex.source === 'curated' ? GUIDES[ex.id] : undefined;
   return {
     ...ex,
-    ...(g ? { name: g.name, steps: g.steps, photoNote: g.similar } : {}),
+    ...(g ? { steps: g.steps, photoNote: g.similar } : {}),
     ...(ex.weightNote ? { weightNote: WEIGHT_NOTE_NL[ex.weightNote] ?? ex.weightNote } : {}),
   };
 }
 
-/** Display name in the given language; the id itself for exercises no longer in the library. */
-export function exerciseName(id: string, lang: Lang): string {
-  const ex = libraryById.get(id);
-  return ex ? localizeExercise(ex, lang).name : id;
+/** Display name, English in both languages; the id itself for exercises no longer in the library. */
+export function exerciseName(id: string): string {
+  return libraryById.get(id)?.name ?? id;
 }
 
 const localized: Record<Lang, LibraryExercise[]> = { en: LIBRARY, nl: LIBRARY.map((e) => localizeExercise(e, 'nl')) };

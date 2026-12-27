@@ -326,7 +326,7 @@ export function explainProgram(program: Program, profile: Profile | null): Progr
       bullets: [
         T(
           `Compound exercises (several joints, like squats and bench press): ${range(compound)} reps, ${rest(compound.restSeconds)} rest.`,
-          `Samengestelde oefeningen (meerdere gewrichten, zoals squat en bankdrukken): ${range(compound)} herhalingen, ${rest(compound.restSeconds)} rust.`,
+          `Samengestelde oefeningen (meerdere gewrichten, zoals squat en bench press): ${range(compound)} herhalingen, ${rest(compound.restSeconds)} rust.`,
         ),
         T(
           `Isolation exercises (one joint, like a curl): ${range(isolation)} reps, ${rest(isolation.restSeconds)} rest.`,

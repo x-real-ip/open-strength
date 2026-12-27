@@ -4,7 +4,7 @@ import type { LibraryExercise } from '@shared/types.ts';
 import { api } from './api.ts';
 import { getLang } from './i18n.ts';
 
-// One copy per language: names and steps of the curated exercises differ.
+// One copy per language: the steps of the curated exercises differ.
 const cache: Partial<Record<string, Promise<LibraryExercise[]>>> = {};
 
 export function loadExercises(): Promise<LibraryExercise[]> {

@@ -63,7 +63,7 @@ export async function setPreference(exerciseId: string, preference: ExercisePref
       }
       await replaceExercise(r.id, alt.id, profile);
       const lang = langOf(profile);
-      replaced.push({ day: pick(r.day, lang), from: exerciseName(def.id, lang), to: exerciseName(alt.id, lang) });
+      replaced.push({ day: pick(r.day, lang), from: exerciseName(def.id), to: exerciseName(alt.id) });
     }
   }
   return { preferences: await getPreferences(), replaced, kept };

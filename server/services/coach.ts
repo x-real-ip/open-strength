@@ -32,7 +32,7 @@ export async function trainingFacts(profile: Profile | null): Promise<string> {
   const stats = await getStats(8);
   const pid = await activeProgramId();
   const program = pid ? await loadProgram(pid, profile) : null;
-  const stalls = await detectStalls(langOf(profile));
+  const stalls = await detectStalls();
   const recentWeeks = stats.weekly.slice(-4);
   const avgPerWeek = recentWeeks.reduce((a, w) => a + w.workouts, 0) / recentWeeks.length;
   const lines: string[] = [];
@@ -106,7 +106,7 @@ Rules:
 - If the program should change (exercise swaps, volume, split), say what you would change and why, and tell the user they can tap the button to adjust the program with this advice, so the app rebuilds it with that request.
 - Keep answers concise and structured for a phone screen: short paragraphs or a few bullets.
 - Not a medical professional: for pain or injury, advise seeing a physiotherapist or doctor.
-- Reply in ${AI_LANGUAGE[langOf(profile)]} unless the user's latest message is clearly in another language.
+- Reply in ${AI_LANGUAGE[langOf(profile)]} unless the user's latest message is clearly in another language. Keep exercise names in English, exactly as below, in every language.
 
 USER PROFILE
 ${profile ? `Age ${profile.age}, ${profile.heightCm} cm, ${profile.weightKg} kg, ${profile.level}, goal: ${profile.goal}, ${profile.trainingDays} training days in rotation (frequency varies), ${profile.sessionMinutes} min/session. Limitations: ${profile.limitations || 'none'}.` : 'No profile yet.'}

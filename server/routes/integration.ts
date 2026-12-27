@@ -89,7 +89,7 @@ export async function integrationRoutes(app: FastifyInstance) {
     const phase = status === 'ok' ? await nutritionPhase() : null;
     const notes: Record<string, string> = {};
     if (phase) {
-      for (const s of await detectStalls(lang)) {
+      for (const s of await detectStalls()) {
         const note = stallNote(s.name, s.sessions, phase);
         if (note) notes[s.exerciseId] = pick(note, lang);
       }

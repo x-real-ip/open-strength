@@ -1,6 +1,5 @@
 import type { ExerciseHistory, ExerciseUsage, MuscleGroup, StatsResponse } from '../../shared/types.ts';
 import { all } from '../db.ts';
-import type { Lang } from '../i18n.ts';
 import { exerciseName, getExercise } from './exercises.ts';
 import { e1rm } from './weights.ts';
 
@@ -50,11 +49,11 @@ export async function exerciseUsage(): Promise<Record<string, ExerciseUsage>> {
   );
 }
 
-export async function exerciseHistory(exerciseId: string, lang: Lang = 'en'): Promise<ExerciseHistory> {
-  return historyFromRows(exerciseId, await completedSets(exerciseId), lang);
+export async function exerciseHistory(exerciseId: string): Promise<ExerciseHistory> {
+  return historyFromRows(exerciseId, await completedSets(exerciseId));
 }
 
-function historyFromRows(exerciseId: string, rows: SetRow[], lang: Lang = 'en'): ExerciseHistory {
+function historyFromRows(exerciseId: string, rows: SetRow[]): ExerciseHistory {
   const bySession = new Map<number, SetRow[]>();
   for (const r of rows) {
     const list = bySession.get(r.workout_id) ?? [];
@@ -71,14 +70,14 @@ function historyFromRows(exerciseId: string, rows: SetRow[], lang: Lang = 'en'):
     volume: sets.reduce((a, s) => a + s.weight * s.reps, 0),
     sets: sets.map((s) => ({ weight: s.weight, reps: s.reps, rir: s.rir })),
   }));
-  return { exerciseId, name: exerciseName(exerciseId, lang), sessions };
+  return { exerciseId, name: exerciseName(exerciseId), sessions };
 }
 
 /**
  * An exercise is stalling when its best estimated 1RM (or best reps for bodyweight work)
  * in the last three normal sessions is no better than the session before them.
  */
-export async function detectStalls(lang: Lang = 'en'): Promise<{ exerciseId: string; name: string; sessions: number }[]> {
+export async function detectStalls(): Promise<{ exerciseId: string; name: string; sessions: number }[]> {
   const out: { exerciseId: string; name: string; sessions: number }[] = [];
   for (const [id, rows] of byExercise(await completedSets())) {
     const h = historyFromRows(id, rows).sessions.filter((s) => !s.isDeload);
@@ -96,7 +95,7 @@ export async function detectStalls(lang: Lang = 'en'): Promise<{ exerciseId: str
           lastImprovement = i;
         }
       });
-      out.push({ exerciseId: id, name: exerciseName(id, lang), sessions: h.length - 1 - lastImprovement });
+      out.push({ exerciseId: id, name: exerciseName(id), sessions: h.length - 1 - lastImprovement });
     }
   }
   return out;
@@ -111,7 +110,7 @@ function mondayOf(date: Date): Date {
 
 const DAY = 86_400_000;
 
-export async function getStats(weeks = 12, lang: Lang = 'en'): Promise<StatsResponse> {
+export async function getStats(weeks = 12): Promise<StatsResponse> {
   const sets = await completedSets();
   const workouts = await all<{ id: number; finished_at: string }>("SELECT id, finished_at FROM workouts WHERE status = 'completed' ORDER BY finished_at");
 
@@ -170,7 +169,7 @@ export async function getStats(weeks = 12, lang: Lang = 'en'): Promise<StatsResp
   const records: StatsResponse['records'] = [];
   const exercises: StatsResponse['exercises'] = [];
   for (const [id, list] of perExercise) {
-    const name = exerciseName(id, lang);
+    const name = exerciseName(id);
     let best = list[0];
     let bestE = 0;
     let bestEDate = list[0].finished_at;
