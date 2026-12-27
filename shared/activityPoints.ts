@@ -10,6 +10,8 @@ export const TIME_ZONE = 'Europe/Amsterdam';
 export const DEFAULT_WEEKLY_POINTS_GOAL = 700;
 /** Strength circuit with supersets: the default activity for a finished gym workout. */
 export const DEFAULT_WORKOUT_COMPENDIUM_CODE = '02055';
+/** The same for a workout of straight sets: strength training, multiple exercises. */
+export const STRAIGHT_SETS_COMPENDIUM_CODE = '02054';
 export const WORKOUT_MIN_MINUTES = 5;
 export const WORKOUT_MAX_MINUTES = 180;
 export const CUSTOM_MET_MIN = 1.0;

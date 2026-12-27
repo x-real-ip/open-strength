@@ -4,6 +4,7 @@ import { encode, formatKg, langOf, pick, loc, type Localized } from '../i18n.ts'
 import { alternativesFor, getExercise, localizeExercise, type Prefs } from './exercises.ts';
 import { clampStartWeight, e1rm, floorToStep, incrementFor } from './weights.ts';
 import { workingWeight } from './progression.ts';
+import { pairIntoSupersets, scheme, supersetRest } from './programTemplates.ts';
 
 export interface ProgramDraftExercise {
   exerciseId: string;
@@ -342,6 +343,41 @@ export async function replaceExercise(peId: number, exerciseId: string, profile:
       [peId, t.weight, JSON.stringify(t.repTargets), t.decision, encode(t.reason), nowIso()],
       c,
     );
+  });
+}
+
+/**
+ * Applies the profile's superset setting to an existing program. Exercises, sets, reps and weights stay, so nothing
+ * you built up is lost: off gives straight sets with their normal rest, on pairs the exercises of days that have no
+ * supersets yet (which can change their order).
+ */
+export async function applySupersetSetting(programId: number, profile: Profile): Promise<void> {
+  await tx(async (c) => {
+    const rows = await all<{ id: number; program_day_id: number; exercise_id: string; superset: string | null }>(
+      `SELECT pe.id, pe.program_day_id, pe.exercise_id, pe.superset FROM program_exercises pe JOIN program_days d ON d.id = pe.program_day_id
+       WHERE d.program_id = $1 ORDER BY d.day_index, pe.position`,
+      [programId],
+      c,
+    );
+    if (!profile.supersets) {
+      for (const r of rows.filter((x) => x.superset)) {
+        const { restSeconds } = scheme(profile.goal, getExercise(r.exercise_id)?.compound ?? false, profile.level);
+        await run('UPDATE program_exercises SET superset = NULL, rest_seconds = $1 WHERE id = $2', [restSeconds, r.id], c);
+      }
+      return;
+    }
+    for (const dayId of new Set(rows.map((r) => r.program_day_id))) {
+      const day = rows.filter((r) => r.program_day_id === dayId);
+      if (day.some((r) => r.superset)) continue;
+      const paired = pairIntoSupersets(day.map((r) => ({ ...r, pattern: getExercise(r.exercise_id)?.pattern ?? ('core' as const) })));
+      for (const [position, { item, superset }] of paired.entries()) {
+        await run(
+          'UPDATE program_exercises SET position = $1, superset = $2, rest_seconds = CASE WHEN $2::text IS NULL THEN rest_seconds ELSE $3 END WHERE id = $4',
+          [position, superset, supersetRest(profile.goal), item.id],
+          c,
+        );
+      }
+    }
   });
 }
 

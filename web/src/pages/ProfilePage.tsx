@@ -64,6 +64,7 @@ const empty = (): Profile => ({
   goal: 'hypertrophy',
   trainingDays: 3,
   sessionMinutes: 30,
+  supersets: true,
   equipment: ['barbell', 'dumbbell', 'bench', 'machine', 'cable', 'pullup_bar'],
   limitations: '',
   increments: { barbell: 2.5, dumbbell: 2, machine: 5, cable: 2.5, kettlebell: 4 },
@@ -261,6 +262,38 @@ export default function ProfilePage() {
               </button>
             ))}
           </div>
+        </div>
+        <div className="field">
+          <span>Supersets</span>
+          <div className="seg" role="group" aria-label="Supersets">
+            <button type="button" aria-pressed={p.supersets} onClick={() => set('supersets', true)}>
+              {t('On', 'Aan')}
+            </button>
+            <button type="button" aria-pressed={!p.supersets} onClick={() => set('supersets', false)}>
+              {t('Off', 'Uit')}
+            </button>
+          </div>
+          <p className="faint small" style={{ margin: '6px 0 0' }}>
+            {p.supersets
+              ? t(
+                  'Two exercises that do not get in each other’s way are done back to back, then you rest. More work fits in the same time.',
+                  'Twee oefeningen die elkaar niet in de weg zitten doe je direct na elkaar, daarna rust je. Zo past er meer werk in dezelfde tijd.',
+                )
+              : t('You finish all sets of an exercise before the next one.', 'Je maakt alle sets van een oefening af voordat je aan de volgende begint.')}
+          </p>
+          {saved && saved.supersets !== p.supersets && (
+            <p className="small" style={{ margin: '6px 0 0' }}>
+              {p.supersets
+                ? t(
+                    'Saving pairs the exercises of your current program; sets, reps and weights stay. A finished workout then counts as a circuit with supersets.',
+                    'Bij opslaan worden de oefeningen van je huidige programma gekoppeld; sets, herhalingen en gewichten blijven. Een afgeronde training telt dan als circuit met supersets.',
+                  )
+                : t(
+                    'Saving splits the supersets in your current program; exercises, sets and weights stay, so workouts take longer. Make a new program to fit your time per session again. A finished workout then counts as straight sets, for fewer points per minute.',
+                    'Bij opslaan vervallen de supersets in je huidige programma; oefeningen, sets en gewichten blijven, dus trainingen duren langer. Maak een nieuw programma om weer binnen je tijd per training te passen. Een afgeronde training telt dan als gewone sets, met minder punten per minuut.',
+                  )}
+            </p>
+          )}
         </div>
       </section>
 

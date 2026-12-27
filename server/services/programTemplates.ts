@@ -54,14 +54,10 @@ export function scheme(goal: Goal, compound: boolean, level: Profile['level']) {
   }
 }
 
-/** Short sessions use supersets so a full-body day still fits in the time. */
-export function useSupersets(minutes: number): boolean {
-  return minutes <= 45;
-}
-
-export function exercisesPerSession(minutes: number): number {
+/** The session length is kept whatever the superset setting: without supersets a session has fewer exercises. */
+export function exercisesPerSession({ sessionMinutes: minutes, supersets }: Pick<Profile, 'sessionMinutes' | 'supersets'>): number {
   // Supersets fit about two exercises per 15 minutes; straight sets one per 10.
-  if (useSupersets(minutes)) return Math.max(4, Math.min(8, 2 * Math.round(minutes / 15)));
+  if (supersets) return Math.max(4, Math.min(8, 2 * Math.round(minutes / 15)));
   return Math.max(3, Math.min(8, Math.round(minutes / 10)));
 }
 
@@ -136,10 +132,10 @@ const GOAL_LABEL: Record<'en' | 'nl', Record<Goal, string>> = {
 
 export function buildTemplateProgram(profile: Profile, prefs: Prefs = NO_PREFS): ProgramDraft {
   const split = splitFor(profile.trainingDays);
-  const perSession = exercisesPerSession(profile.sessionMinutes);
+  const perSession = exercisesPerSession(profile);
   const deload = profile.level === 'beginner' ? null : 6;
 
-  const supersets = useSupersets(profile.sessionMinutes);
+  const { supersets } = profile;
 
   const days = split.days.map((t) => {
     const used = new Set<string>();

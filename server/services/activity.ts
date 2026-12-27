@@ -6,6 +6,7 @@ import {
   calculateStepPoints,
   DEFAULT_WEEKLY_POINTS_GOAL,
   DEFAULT_WORKOUT_COMPENDIUM_CODE,
+  STRAIGHT_SETS_COMPENDIUM_CODE,
   estimateKcal,
   getWeekRange,
   goalStreak,
@@ -61,6 +62,18 @@ export async function saveActivitySettings(update: Partial<ActivitySettings>): P
   const next = { ...(await getActivitySettings()), ...update };
   await run('INSERT INTO settings (key, value) VALUES ($1, $2) ON CONFLICT (key) DO UPDATE SET value = excluded.value', [SETTINGS_KEY, JSON.stringify(next)]);
   return getActivitySettings();
+}
+
+/**
+ * The superset setting changed: a gym workout then counts as the matching Compendium activity (circuit with supersets,
+ * or straight sets). Another activity picked by hand is kept.
+ */
+export async function matchWorkoutTypeToSupersets(supersets: boolean): Promise<void> {
+  const [from, to] = supersets ? [STRAIGHT_SETS_COMPENDIUM_CODE, DEFAULT_WORKOUT_COMPENDIUM_CODE] : [DEFAULT_WORKOUT_COMPENDIUM_CODE, STRAIGHT_SETS_COMPENDIUM_CODE];
+  const current = await getType((await getActivitySettings()).defaultWorkoutActivityTypeId);
+  if (current?.compendiumCode !== from) return;
+  const next = await one<{ id: number }>('SELECT id FROM activity_types WHERE compendium_code = $1 AND is_active', [to]);
+  if (next) await saveActivitySettings({ defaultWorkoutActivityTypeId: next.id });
 }
 
 // --- Activity types ---

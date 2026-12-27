@@ -74,6 +74,8 @@ export interface Profile {
   /** Different training days (A, B, C, …) the program rotates through; not tied to the calendar. */
   trainingDays: number;
   sessionMinutes: number;
+  /** Pair exercises that don't compete into supersets; off means straight sets everywhere. */
+  supersets: boolean;
   equipment: Equipment[];
   limitations: string;
   increments: Increments;
