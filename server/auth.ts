@@ -128,21 +128,28 @@ export function bearerMatches(header: string | undefined, token: string): boolea
 const HOME_ASSISTANT_PATH = `${INTEGRATION_PREFIX}activity`;
 
 /**
+ * The path to decide on: the route that will run, not the URL as sent. The router decodes the URL before matching, so
+ * `/%61pi/profile` runs `/api/profile`; checking the raw URL would let it in without a session.
+ */
+const pathOf = (req: FastifyRequest) => req.routeOptions.url ?? req.url.split('?')[0];
+
+/**
  * /api/integration/v1/* is for other apps only: a bearer token, never a session or proxy header. Without a
  * configured token these routes don't exist (404).
  */
 function integrationAuth(req: FastifyRequest, reply: FastifyReply) {
-  const token = req.url.split('?')[0] === HOME_ASSISTANT_PATH ? config.integration.homeAssistantToken : config.integration.token;
+  const token = pathOf(req) === HOME_ASSISTANT_PATH ? config.integration.homeAssistantToken : config.integration.token;
   if (!token) return reply.code(404).send({ error: 'Not found' });
   if (!bearerMatches(req.headers.authorization, token)) return reply.code(401).send({ error: 'Invalid token' });
   req.user = { username: 'integration' };
 }
 
 export async function authHook(req: FastifyRequest, reply: FastifyReply) {
-  if (req.url.startsWith(INTEGRATION_PREFIX)) return integrationAuth(req, reply);
+  const path = pathOf(req);
+  if (path.startsWith(INTEGRATION_PREFIX)) return integrationAuth(req, reply);
   req.user = resolveUser(req);
-  if (!req.url.startsWith('/api/')) return;
-  if (OPEN_PATHS.has(req.url.split('?')[0])) return;
+  if (!path.startsWith('/api/')) return;
+  if (OPEN_PATHS.has(path)) return;
   if (!req.user) return reply.code(401).send({ error: 'Je moet inloggen' });
 }
 
