@@ -1,6 +1,6 @@
 import type { Decision, ExerciseDef, Profile, Program, ProgramDay, ProgramExercise, Target } from '../../shared/types.ts';
 import { all, getPool, nowIso, one, run, tx, type Queryable } from '../db.ts';
-import { encode, formatKg, langOf, pick, loc, type Localized } from '../i18n.ts';
+import { encode, formatKg, langOf, pick, loc, UserError, type Localized } from '../i18n.ts';
 import { alternativesFor, getExercise, localizeExercise, type Prefs } from './exercises.ts';
 import { clampStartWeight, e1rm, floorToStep, incrementFor } from './weights.ts';
 import { workingWeight } from './progression.ts';
@@ -67,6 +67,37 @@ export function normalizeSupersets<T extends { superset?: string | null }>(exerc
   return groups.flatMap((g) => {
     const label = g.superset ? String.fromCharCode(65 + next++) : null;
     return g.items.map((e) => ({ ...e, superset: label }));
+  });
+}
+
+/** Superset labels as A, B, … in the order the supersets appear, for exercises that were moved. */
+export function relabelSupersets<T extends { superset: string | null }>(exercises: T[]): T[] {
+  const labels = new Map<string, string>();
+  for (const { superset } of exercises) if (superset && !labels.has(superset)) labels.set(superset, String.fromCharCode(65 + labels.size));
+  return exercises.map((e) => (e.superset ? { ...e, superset: labels.get(e.superset)! } : e));
+}
+
+/** The exercises in the given order of ids; throws when an id is missing or unknown, or a superset is torn apart. */
+export function applyOrder<T extends { id: number; superset: string | null }>(exercises: T[], order: number[]): T[] {
+  const byId = new Map(exercises.map((e) => [e.id, e]));
+  const sorted = order.flatMap((id) => byId.get(id) ?? []);
+  const complete = order.length === exercises.length && new Set(sorted).size === exercises.length;
+  const torn = sorted.some((e, i) => e.superset && sorted[i - 1]?.superset !== e.superset && sorted.slice(0, i).some((p) => p.superset === e.superset));
+  if (!complete || torn)
+    throw new UserError(400, 'This order does not match the exercises of the workout. Reload and try again.', 'Deze volgorde past niet bij de oefeningen van de training. Laad opnieuw en probeer het nog eens.');
+  return relabelSupersets(sorted);
+}
+
+/** Saves a new order of a training day's exercises in the program; supersets stay together. Returns the program id. */
+export async function reorderDay(dayId: number, order: number[]): Promise<number> {
+  return tx(async (c) => {
+    const day = await one<{ program_id: number }>('SELECT program_id FROM program_days WHERE id = $1', [dayId], c);
+    if (!day) throw new UserError(404, 'Training day not found', 'Trainingsdag niet gevonden');
+    const rows = await all<{ id: number; superset: string | null }>('SELECT id, superset FROM program_exercises WHERE program_day_id = $1 ORDER BY position', [dayId], c);
+    for (const [position, e] of applyOrder(rows, order).entries()) {
+      await run('UPDATE program_exercises SET position = $1, superset = $2 WHERE id = $3', [position, e.superset, e.id], c);
+    }
+    return day.program_id;
   });
 }
 
@@ -353,6 +384,8 @@ export async function replaceExercise(peId: number, exerciseId: string, profile:
  */
 export async function applySupersetSetting(programId: number, profile: Profile): Promise<void> {
   await tx(async (c) => {
+    // An order set for a running workout belongs to the old supersets.
+    await run("UPDATE workouts SET exercise_order = NULL WHERE program_id = $1 AND status = 'in_progress'", [programId], c);
     const rows = await all<{ id: number; program_day_id: number; exercise_id: string; superset: string | null }>(
       `SELECT pe.id, pe.program_day_id, pe.exercise_id, pe.superset FROM program_exercises pe JOIN program_days d ON d.id = pe.program_day_id
        WHERE d.program_id = $1 ORDER BY d.day_index, pe.position`,

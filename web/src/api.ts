@@ -92,8 +92,11 @@ export const api = {
   replaceExercise: (peId: number, exerciseId: string) => request<{ program: Program }>('POST', `/api/program-exercises/${peId}/replace`, { exerciseId }),
   setWeight: (peId: number, weight: number) => request<{ program: Program }>('PUT', `/api/program-exercises/${peId}/weight`, { weight }),
 
+  reorderDay: (dayId: number, order: number[]) => request<{ program: Program }>('PUT', `/api/program-days/${dayId}/order`, { order }),
+
   startWorkout: (programDayId: number) => request<{ workout: Workout }>('POST', '/api/workouts', { programDayId }),
   workout: (id: number) => request<{ workout: Workout }>('GET', `/api/workouts/${id}`),
+  reorderWorkout: (id: number, order: number[], program: boolean) => request<{ workout: Workout }>('PUT', `/api/workouts/${id}/order`, { order, program }),
   deleteSet: (id: number, peId: number, setIndex: number) => request<{ ok: true }>('DELETE', `/api/workouts/${id}/sets/${peId}/${setIndex}`),
   finishWorkout: (id: number) => request<{ summary: WorkoutSummary }>('POST', `/api/workouts/${id}/finish`),
   summary: (id: number) => request<{ summary: WorkoutSummary }>('GET', `/api/workouts/${id}/summary`),

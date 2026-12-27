@@ -355,3 +355,34 @@ test('a skipped set can be logged after all, and counts nowhere while skipped', 
   const target = (await call('GET', '/api/programs/active')).body.program.days[0].exercises.find((e: any) => e.id === second.programExerciseId).target;
   assert.equal(target.weight, second.targetWeight);
 });
+
+test('exercises can be reordered, for one workout or in the program; supersets move as a block', async () => {
+  const dayOf = async () => (await call('GET', '/api/programs/active')).body.program.days[1];
+  const day = await dayOf();
+  const [a1, a2, b1, b2] = day.exercises.map((e: any) => e.id);
+  assert.deepEqual(day.exercises.map((e: any) => e.superset), ['A', 'A', 'B', 'B']);
+  const shape = (list: any[]) => list.map((e) => [e.programExerciseId ?? e.id, e.superset]);
+
+  const { workout } = (await call('POST', '/api/workouts', { programDayId: day.id })).body;
+  await call('PUT', `/api/workouts/${workout.id}/sets`, { programExerciseId: a1, setIndex: 0, weight: 20, reps: 10 });
+  assert.equal((await call('PUT', `/api/workouts/${workout.id}/order`, { order: [a1, b1, a2, b2] })).status, 400, 'a superset is never split');
+  assert.equal((await call('PUT', `/api/workouts/${workout.id}/order`, { order: [b1, b2, a1] })).status, 400, 'nothing gets lost');
+  assert.equal((await call('PUT', `/api/workouts/${workout.id}/order`, { order: [b1, b2, a1, a1] })).status, 400);
+
+  const moved = await call('PUT', `/api/workouts/${workout.id}/order`, { order: [b2, b1, a1, a2] });
+  assert.equal(moved.status, 200);
+  const expected = [[b2, 'A'], [b1, 'A'], [a1, 'B'], [a2, 'B']];
+  assert.deepEqual(shape(moved.body.workout.exercises), expected, 'labels follow the new order');
+  assert.equal(moved.body.workout.exercises[2].logged.length, 1, 'logged sets stay with their exercise');
+  assert.deepEqual(shape((await dayOf()).exercises), shape(day.exercises), 'the program keeps its order');
+
+  await call('PUT', `/api/workouts/${workout.id}/order`, { order: [b2, b1, a1, a2], program: true });
+  assert.deepEqual(shape((await dayOf()).exercises), expected, 'and follows when asked');
+
+  const back = await call('PUT', `/api/program-days/${day.id}/order`, { order: [a1, a2, b1, b2] });
+  assert.deepEqual(shape(back.body.program.days[1].exercises), shape(day.exercises));
+  assert.deepEqual(shape((await call('GET', `/api/workouts/${workout.id}`)).body.workout.exercises), expected, 'the workout keeps its own order');
+
+  await call('POST', `/api/workouts/${workout.id}/finish`);
+  assert.equal((await call('PUT', `/api/workouts/${workout.id}/order`, { order: [a1, a2, b1, b2] })).status, 409);
+});
