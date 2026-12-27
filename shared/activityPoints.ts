@@ -50,6 +50,18 @@ export function behindPace(total: number, goal: number, dayOfWeek: number): bool
   return total < Math.ceil((goal * dayOfWeek) / 7);
 }
 
+/**
+ * Today's points goal: what is still needed for the weekly goal, spread over the days left (today included). Only
+ * points from earlier days count, so the goal is fixed for the whole day and does not move while logging today.
+ * 0 when the weekly goal was already reached before today, or when today is not in the week.
+ */
+export function todayPointsGoal(weeklyGoal: number, days: { date: string; total: number }[], today: string): number {
+  const daysLeft = days.filter((d) => d.date >= today).length;
+  if (daysLeft === 0 || !days.some((d) => d.date === today)) return 0;
+  const before = days.filter((d) => d.date < today).reduce((sum, d) => sum + d.total, 0);
+  return Math.max(0, Math.ceil((weeklyGoal - before) / daysLeft));
+}
+
 export function calculateStepPoints(steps: number): number {
   if (!(steps > 0)) return 0;
   return Math.round(steps / 100);

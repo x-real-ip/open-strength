@@ -2167,6 +2167,14 @@ details.why summary::-webkit-details-marker {
   font-size: 22px;
 }
 
+.today-bar {
+  margin-top: 8px;
+}
+
+.today-note {
+  margin: 6px 0 12px;
+}
+
 .gym-day {
   font-family: var(--display);
   font-size: 26px;
