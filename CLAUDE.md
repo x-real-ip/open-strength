@@ -107,12 +107,14 @@ Working agreements for this repository (Open Strength; called Overload until the
 - Activity changes from the PWA go through the `pendingActivity` store (IndexedDB `overload`, version 2) with a
   client id per new entry; don't rename the store or the database.
 
-## Home Assistant (optional link, steps)
+## Home Assistant (optional link: steps in, points out)
 
 - `services/homeAssistant.ts` reads the daily-steps sensor's history (REST, bearer token, short timeout) every 15 min
   and when Today opens (throttled), and stores the last value per Amsterdam day for the last 7 days with
   `daily_steps.source = 'home_assistant'`. A total typed in (`source = 'manual'`) is never overwritten. Settings key
-  `home_assistant`; the token is never returned to the browser. Data goes one way: don't write to Home Assistant.
+  `home_assistant`; the token is never returned to the browser. Don't write to Home Assistant.
+- Home Assistant reads the week's points itself from `GET /api/integration/v1/activity`, with its own read-only token
+  (`HOME_ASSISTANT_TOKEN`) that is valid for that route only. The numbers come from `weekSummary`.
 
 ## Open Nutrilog (optional link)
 

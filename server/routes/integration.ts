@@ -1,7 +1,9 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
+import { goalStreak, localDate } from '../../shared/activityPoints.ts';
 import { all } from '../db.ts';
 import { langOf, pick } from '../i18n.ts';
+import { weekSummary } from '../services/activity.ts';
 import { applyBodyWeight } from '../services/bodyWeight.ts';
 import { goalClash, linkStatus, nutritionFacts, nutritionPhase, stallNote } from '../services/nutrilog.ts';
 import { getProfile } from '../services/profile.ts';
@@ -13,7 +15,8 @@ const range = z.object({ from: z.string().regex(DAY), to: z.string().regex(DAY) 
 /**
  * The versioned API for Open Nutrilog (/api/integration/v1/*): a bearer token only, checked in authHook (404 when no
  * token is configured). Data goes one way: Open Nutrilog sends weigh-ins here and reads only the workouts. Plus
- * /api/linked/nutrition, which the PWA calls after the page has rendered.
+ * /api/linked/nutrition, which the PWA calls after the page has rendered. GET /activity is for Home Assistant and has
+ * its own token.
  */
 export async function integrationRoutes(app: FastifyInstance) {
   // Workouts in progress or finished, by their day in the Netherlands.
@@ -42,6 +45,25 @@ export async function integrationRoutes(app: FastifyInstance) {
       totalSets: r.total_sets,
       volumeKg: Math.round(r.volume),
     }));
+  });
+
+  // This week's activity points, flat and small, for Home Assistant's REST sensors.
+  app.get('/api/integration/v1/activity', async () => {
+    const now = new Date();
+    const { week, start, end, goal, total, byGroup, days, streakBefore } = await weekSummary(now);
+    const today = days.find((d) => d.date === localDate(now))!;
+    return {
+      week,
+      start,
+      end,
+      goal,
+      points: total,
+      remaining: Math.max(0, goal - total),
+      percent: Math.round((total / goal) * 100),
+      streak: streakBefore + goalStreak([], { points: total, goal }),
+      byGroup,
+      today: { date: today.date, points: today.total, byGroup: today.byGroup },
+    };
   });
 
   app.put('/api/integration/v1/body-weights/:date', async (req) => {

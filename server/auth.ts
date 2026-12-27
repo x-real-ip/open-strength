@@ -124,13 +124,17 @@ export function bearerMatches(header: string | undefined, token: string): boolea
   return given.length > 0 && crypto.timingSafeEqual(a, b);
 }
 
+/** The one integration route Home Assistant may read, with a token that works nowhere else. */
+const HOME_ASSISTANT_PATH = `${INTEGRATION_PREFIX}activity`;
+
 /**
- * /api/integration/v1/* is for the other app only: a bearer token, never a session or proxy header. Without a
+ * /api/integration/v1/* is for other apps only: a bearer token, never a session or proxy header. Without a
  * configured token these routes don't exist (404).
  */
 function integrationAuth(req: FastifyRequest, reply: FastifyReply) {
-  if (!config.integration.token) return reply.code(404).send({ error: 'Not found' });
-  if (!bearerMatches(req.headers.authorization, config.integration.token)) return reply.code(401).send({ error: 'Invalid token' });
+  const token = req.url.split('?')[0] === HOME_ASSISTANT_PATH ? config.integration.homeAssistantToken : config.integration.token;
+  if (!token) return reply.code(404).send({ error: 'Not found' });
+  if (!bearerMatches(req.headers.authorization, token)) return reply.code(401).send({ error: 'Invalid token' });
   req.user = { username: 'integration' };
 }
 

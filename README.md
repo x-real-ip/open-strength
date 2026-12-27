@@ -140,6 +140,7 @@ All settings are environment variables. For local use they are in `.env.example`
 | `AI_PROVIDER` | `anthropic` (Claude, the default) or `openai` (any OpenAI-compatible API, including Ollama, LM Studio or LiteLLM). Like the other `AI_*` variables only a default: the AI settings in the app take precedence |
 | `ANTHROPIC_API_KEY` or `AI_API_KEY` | AI key; stays on the server |
 | `INTEGRATION_TOKEN`, `NUTRILOG_URL`, `NUTRILOG_TOKEN`, `NUTRILOG_TIMEOUT_MS` | The optional link with Open Nutrilog (see [Linking with Open Nutrilog](#linking-with-open-nutrilog)) |
+| `HOME_ASSISTANT_TOKEN` | Lets Home Assistant read this week's activity points (see [How activity points work](#how-activity-points-work)) |
 | `AI_MODEL`, `AI_BASE_URL` | Model (`claude-sonnet-5-5` by default, or `gpt-4o-mini` for `openai`) and endpoint |
 
 The language the AI writes in follows the language in the profile; `AI_LANGUAGE` is no longer used.
@@ -181,6 +182,7 @@ One point is one minute of walking at 3.5 MET, or about 100 steps: 10,000 steps 
 - **Gym workouts** count by themselves: finishing a workout adds one entry, with the time between start and finish (at least 5, at most 180 minutes), as *Strength circuit with supersets* (5.8 MET) by default; pick another under Profile → Activity points. Forgot to finish in time? Set the real minutes on the entry; the app keeps them. Discarding the workout removes the entry.
 - **Steps**: one total per day; entering it again replaces it. Don't also log walking minutes for steps that are already in that total.
 - **Steps from Home Assistant** (optional): under Profile → Steps from Home Assistant, fill in the URL, a long-lived access token (Home Assistant: Profile → Security) and a sensor with the day's steps that starts again at midnight, for example the Companion app's *Daily steps* sensor (`sensor.<phone>_daily_steps`). Every 15 minutes, and when Today opens (at most every 2 minutes), the server reads the sensor's history for the last 7 days and stores the last value of each day, so a phone that was offline catches up. A total you type in yourself wins for that day; entering 0 gives the day back to Home Assistant. The token stays on the server; nothing is written to Home Assistant. Lists mark those days with *Home Assistant*.
+- **Points in Home Assistant** (optional): set `HOME_ASSISTANT_TOKEN` to a random string and let Home Assistant's REST integration read `GET /api/integration/v1/activity` with `Authorization: Bearer <token>`. It answers this week's points, the goal, what is left, the percentage, the streak, the points per group, and today's points. The token is read-only and works for this route only; without it the route doesn't exist (404).
 - **Weeks** are ISO weeks, Monday to Sunday, in Europe/Amsterdam time, also around the switch to and from summer time.
 - **kcal** is shown as an estimate (gross, `MET × 3.5 × kg / 200` per minute) from your profile weight. It is for information only.
 - **Offline**: entries, edits and step totals are stored on the phone first and sent in order once there is a connection, like sets.
