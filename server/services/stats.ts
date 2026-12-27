@@ -101,6 +101,59 @@ export async function detectStalls(): Promise<{ exerciseId: string; name: string
   return out;
 }
 
+/** The last three weeks against the four weeks before them. */
+export const TREND_DAYS = { recent: 21, before: 28 };
+/** Sessions an exercise needs in both periods to count. */
+const TREND_MIN_SESSIONS = 2;
+
+export interface StrengthTrend {
+  /** Exercises with enough sessions in both periods. */
+  exercises: number;
+  /** Average change of their estimated 1RM in %; null without any. */
+  changePct: number | null;
+  /** How many of them went down, and up. */
+  down: number;
+  up: number;
+}
+
+const median = (xs: number[]) => {
+  const s = [...xs].sort((a, b) => a - b);
+  const mid = Math.floor(s.length / 2);
+  return s.length % 2 ? s[mid] : (s[mid - 1] + s[mid]) / 2;
+};
+
+/**
+ * Is strength holding up? Per exercise the median estimated 1RM of the recent sessions against that of the sessions
+ * before. Medians, so one bad day or one record doesn't decide. Deloads are left out, and so is bodyweight work (no
+ * weight to compare, and it gets easier as you lose weight).
+ */
+export function trendOf(sessionsPerExercise: { date: string; isDeload: boolean; e1rm: number }[][], now: Date): StrengthTrend {
+  const changes: number[] = [];
+  for (const sessions of sessionsPerExercise) {
+    const recent: number[] = [];
+    const before: number[] = [];
+    for (const s of sessions) {
+      if (s.isDeload || s.e1rm <= 0) continue;
+      const age = (now.getTime() - new Date(s.date).getTime()) / DAY;
+      if (age < 0) continue;
+      if (age <= TREND_DAYS.recent) recent.push(s.e1rm);
+      else if (age <= TREND_DAYS.recent + TREND_DAYS.before) before.push(s.e1rm);
+    }
+    if (recent.length < TREND_MIN_SESSIONS || before.length < TREND_MIN_SESSIONS) continue;
+    changes.push((median(recent) / median(before) - 1) * 100);
+  }
+  return {
+    exercises: changes.length,
+    changePct: changes.length ? Math.round((changes.reduce((a, b) => a + b, 0) / changes.length) * 10) / 10 : null,
+    down: changes.filter((c) => c < 0).length,
+    up: changes.filter((c) => c > 0).length,
+  };
+}
+
+export async function strengthTrend(now: Date = new Date()): Promise<StrengthTrend> {
+  return trendOf([...byExercise(await completedSets())].map(([id, rows]) => historyFromRows(id, rows).sessions), now);
+}
+
 function mondayOf(date: Date): Date {
   const d = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()));
   const day = (d.getUTCDay() + 6) % 7;

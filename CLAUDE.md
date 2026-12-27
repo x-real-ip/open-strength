@@ -142,9 +142,11 @@ Working agreements for this repository (Open Strength; called Overload until the
 - `/api/integration/v1/*` is bearer-token only (`INTEGRATION_TOKEN`, constant-time; 404 when unset), handled before the
   session in `authHook`. Calls out to Open Nutrilog (`services/nutrilog.ts`) have a short timeout, a 60 s cache and never
   throw; pages never wait for them (the PWA loads `/api/linked/nutrition` after rendering).
-- Data goes one way, from Open Nutrilog to here. When linked, the weight comes from there only: its weigh-ins arrive
+- When linked, the weight comes from there only: its weigh-ins arrive
   through `applyBodyWeight`; logging, removing or editing the weight here is refused, and nothing is sent to Open
-  Nutrilog (it only reads `GET /workouts`). Don't add calls that write to Open Nutrilog.
+  Nutrilog. It only reads: `GET /workouts`, `GET /activities` (logged by hand, with their MET; never steps, which are in
+  its own activity factor) and `GET /strength-trend`. Don't add calls that write to Open Nutrilog.
+- The app only reads `GET /phase` and `GET /days` (today's food, shown on Today and after a workout) from Open Nutrilog.
 
 ## Checks before a PR
 

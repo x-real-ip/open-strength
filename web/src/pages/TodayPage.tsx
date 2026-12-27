@@ -9,6 +9,7 @@ import { useInfo } from '../App.tsx';
 import { carryLabel, dayLabel, dayStatus, GROUP_COLOR, points, stepsLabel, withPending, type ShownEntry } from '../activity.ts';
 import { Streak } from '../components/ActivityCharts.tsx';
 import { ActivitySheet, type GymStart } from '../components/ActivitySheet.tsx';
+import { NutritionToday } from '../components/NutritionToday.tsx';
 import { StepsForm } from '../components/StepsForm.tsx';
 import { ErrorState, Fab, Loading, Sheet, toast, useLoad } from '../components/ui.tsx';
 import { versionLabel } from '../format.ts';
@@ -145,6 +146,7 @@ export default function TodayPage() {
       </section>
 
       <GymCard state={gymState.data} gym={gym} />
+      <NutritionToday />
 
       <ActivitySheet
         open={!!sheet}

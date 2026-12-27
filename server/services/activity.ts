@@ -172,6 +172,25 @@ export async function listLogs(range: WeekRange): Promise<ActivityLog[]> {
   return rows.map((r) => withKcal(r, weight));
 }
 
+/** An activity logged by hand, as Open Nutrilog reads it. Gym workouts have their own list; steps aren't in either. */
+export interface LoggedActivity {
+  id: number;
+  date: string;
+  name: string;
+  category: ActivityCategory;
+  minutes: number;
+  met: number;
+}
+
+export async function loggedActivities(from: string, to: string): Promise<LoggedActivity[]> {
+  return all<LoggedActivity>(
+    `SELECT l.id, l.performed_on AS date, t.name, t.category, l.duration_min AS minutes, l.met_snapshot AS met
+     FROM activity_logs l JOIN activity_types t ON t.id = l.activity_type_id
+     WHERE l.source = 'manual' AND l.performed_on BETWEEN $1 AND $2 ORDER BY l.performed_on, l.id`,
+    [from, to],
+  );
+}
+
 export async function getLog(id: number): Promise<ActivityLog> {
   const row = await one<LogRow>(`${LOG_SELECT} WHERE l.id = $1`, [id]);
   if (!row) throw new UserError(404, 'Activity not found', 'Activiteit niet gevonden');

@@ -435,6 +435,8 @@ export interface LinkedNutrition {
     avgEnergyBalance14d: number | null;
     loggedDays14d: number;
   } | null;
+  /** Today's food against its target; null without one. */
+  today: { kcal: number; proteinG: number; targetKcal: number; targetProteinG: number } | null;
   facts: string | null;
   clash: string | null;
   /** exerciseId → a plain-language note when eating explains a stall. */

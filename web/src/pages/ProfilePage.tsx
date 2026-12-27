@@ -510,8 +510,8 @@ function NutritionSection() {
         {data.status !== 'off' && (
           <div className="faint">
             {t(
-              'Your weight comes from Open Nutrilog: weigh yourself there and it shows up here. Nothing is sent from here to Open Nutrilog.',
-              'Je gewicht komt uit Open Nutrilog: weeg je daar en het verschijnt hier. Vanuit hier gaat er niets naar Open Nutrilog.',
+              'Your weight comes from Open Nutrilog: weigh yourself there and it shows up here. Open Nutrilog reads your workouts, logged activities and strength trend from here.',
+              'Je gewicht komt uit Open Nutrilog: weeg je daar en het verschijnt hier. Open Nutrilog leest hier je trainingen, gelogde activiteiten en krachtverloop.',
             )}
           </div>
         )}
