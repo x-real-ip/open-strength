@@ -156,3 +156,22 @@ test('turning supersets off splits them in the current program', async ({ page, 
   await expect(page.locator('.list-row .ss')).toHaveCount(0);
   expect(errors).toEqual([]);
 });
+
+test('a set can be skipped, and logged after all', async ({ page, request }) => {
+  const errors = collectErrors(page);
+  await setUpProgram(request);
+  await page.goto('/fitness');
+  await page.getByRole('button', { name: 'Start workout' }).click();
+  const tabs = page.locator('.strip button');
+  await page.getByRole('button', { name: 'Skip set' }).click();
+  // On to the superset partner, without a rest.
+  await expect(tabs.nth(1)).toHaveAttribute('aria-selected', 'true');
+  await expect(tabs.first()).toContainText('1/3');
+  await expect(page.locator('.dock')).toHaveCount(0);
+
+  await tabs.first().click();
+  await page.getByRole('button', { name: 'Set 1 skipped, tap to log it after all' }).click();
+  await page.locator('.log-btn').click();
+  await expect(page.getByRole('button', { name: 'Set 1, tap to change' })).toBeVisible();
+  expect(errors).toEqual([]);
+});

@@ -331,3 +331,27 @@ test('everything the user sees follows the language in the profile', async () =>
   assert.equal((await call('PUT', '/api/profile', { ...current, language: 'en' })).status, 200);
   assert.match((await call('POST', '/api/import/json', { foo: 1 })).body.error, /not an Open Strength export/);
 });
+
+test('a skipped set can be logged after all, and counts nowhere while skipped', async () => {
+  const program = (await call('GET', '/api/programs/active')).body.program;
+  const { workout } = (await call('POST', '/api/workouts', { programDayId: program.days[0].id })).body;
+  const put = (ex: any, setIndex: number, completed: boolean) =>
+    call('PUT', `/api/workouts/${workout.id}/sets`, { programExerciseId: ex.programExerciseId, setIndex, weight: ex.targetWeight, reps: completed ? ex.repMax : 0, rir: null, completed });
+  const [first, second, third] = workout.exercises;
+  for (let i = 0; i < first.sets; i++) await put(first, i, i !== 1);
+  for (let i = 0; i < second.sets; i++) await put(second, i, false);
+  for (let i = 0; i < third.sets; i++) await put(third, i, false);
+  for (let i = 0; i < third.sets; i++) await put(third, i, true);
+
+  const { summary } = (await call('POST', `/api/workouts/${workout.id}/finish`)).body;
+  assert.equal(summary.totalSets, first.sets - 1 + third.sets);
+  const outcome = (ex: any) => summary.outcomes.find((o: any) => o.programExerciseId === ex.programExerciseId);
+  assert.equal(outcome(first).decision, 'hold');
+  assert.equal(outcome(first).skippedSets, 1);
+  assert.equal(outcome(second), undefined, 'an exercise with only skipped sets keeps its target');
+  assert.notEqual(outcome(third).decision, 'hold', 'logged after all: all sets at the top');
+  assert.equal(outcome(third).skippedSets, 0);
+
+  const target = (await call('GET', '/api/programs/active')).body.program.days[0].exercises.find((e: any) => e.id === second.programExerciseId).target;
+  assert.equal(target.weight, second.targetWeight);
+});

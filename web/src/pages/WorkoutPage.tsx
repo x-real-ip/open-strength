@@ -121,11 +121,12 @@ export default function WorkoutPage() {
   useEffect(() => {
     if (!ex || activeIndex === null) return;
     const existing = sets.find((s) => s.setIndex === activeIndex);
-    if (existing) {
+    // A skipped set opens like a new one, so it can still be logged.
+    if (existing?.completed) {
       setDraft({ weight: existing.weight, reps: existing.reps, rir: existing.rir });
       return;
     }
-    const lastWeight = sets.length ? sets[sets.length - 1].weight : ex.targetWeight;
+    const lastWeight = sets.findLast((s) => s.completed)?.weight ?? ex.targetWeight;
     const reps = ex.repTargets[activeIndex] ?? ex.repTargets[ex.repTargets.length - 1] ?? ex.repMin;
     setDraft({ weight: lastWeight, reps, rir: null });
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -162,9 +163,10 @@ export default function WorkoutPage() {
     return workout.exercises.flatMap((e, j) => (e.superset === label ? [j] : []));
   };
 
-  const commitSet = (index: number, values: Draft, extra = false) => {
+  /** Log a set, or mark it as skipped (`completed: false`): that moves on the same way, without a rest. */
+  const commitSet = (index: number, values: Draft, { extra = false, skip = false } = {}) => {
     primeAudio();
-    const s: LoggedSet = { setIndex: index, weight: values.weight, reps: values.reps, rir: values.rir, completed: true };
+    const s: LoggedSet = { setIndex: index, weight: values.weight, reps: values.reps, rir: values.rir, completed: !skip };
     const isCorrection = sets.some((x) => x.setIndex === index);
     const list = [...sets.filter((x) => x.setIndex !== index), s].sort((a, b) => a.setIndex - b.setIndex);
     const next = { ...logged, [ex.programExerciseId]: list };
@@ -175,7 +177,7 @@ export default function WorkoutPage() {
     if (isCorrection) return; // corrections don't restart the timer
     const count = (i: number) => next[workout.exercises[i].programExerciseId]?.length ?? 0;
     const open = (i: number) => count(i) < workout.exercises[i].sets;
-    const startRest = () => updateRest({ endsAt: Date.now() + ex.restSeconds * 1000, duration: ex.restSeconds });
+    const startRest = () => !skip && updateRest({ endsAt: Date.now() + ex.restSeconds * 1000, duration: ex.restSeconds });
 
     const group = groupOf(current);
     if (group.length > 1 && !extra) {
@@ -184,7 +186,7 @@ export default function WorkoutPage() {
       const behind = group.filter((i) => i !== current && count(i) < round && open(i));
       const partner = behind.find((i) => i > current) ?? behind[0];
       if (partner !== undefined) {
-        updateRest(null);
+        if (!skip) updateRest(null);
         setCurrent(partner);
         toast(`Superset: ${workout.exercises[partner].name}`);
         return;
@@ -445,19 +447,37 @@ export default function WorkoutPage() {
                 <button
                   className="log-btn"
                   disabled={!Number.isFinite(draft.weight) || !Number.isFinite(draft.reps)}
-                  onClick={() => commitSet(i, { ...draft, weight: bodyweight ? 0 : draft.weight }, i >= ex.sets)}
+                  onClick={() => commitSet(i, { ...draft, weight: bodyweight ? 0 : draft.weight }, { extra: i >= ex.sets })}
                 >
                   <IconCheck size={26} />
-                  {s ? t('Update set', 'Set bijwerken') : `${t('Log', 'Log')} ${bodyweight ? '' : `${kg(draft.weight)} kg × `}${draft.reps}`}
+                  {s?.completed ? t('Update set', 'Set bijwerken') : `${t('Log', 'Log')} ${bodyweight ? '' : `${kg(draft.weight)} kg × `}${draft.reps}`}
                 </button>
-                {editing !== null && (
+                {(editing !== null || i < ex.sets) && (
                   <div className="set-tools">
-                    <button className="link-btn small" onClick={() => setEditing(null)}>
-                      {t('Cancel', 'Annuleren')}
-                    </button>
+                    {i < ex.sets && (!s || s.completed) ? (
+                      <button className="link-btn small" onClick={() => commitSet(i, { weight: bodyweight ? 0 : ex.targetWeight, reps: 0, rir: null }, { skip: true })}>
+                        {t('Skip set', 'Set overslaan')}
+                      </button>
+                    ) : (
+                      <span />
+                    )}
+                    {editing !== null && (
+                      <button className="link-btn small" onClick={() => setEditing(null)}>
+                        {t('Cancel', 'Annuleren')}
+                      </button>
+                    )}
                   </div>
                 )}
               </div>
+            );
+          }
+          if (s && !s.completed) {
+            return (
+              <button className="set-done skipped" key={i} onClick={() => setEditing(i)} aria-label={t(`Set ${i + 1} skipped, tap to log it after all`, `Set ${i + 1} overgeslagen, tik om toch te loggen`)}>
+                <span className="set-no">{i + 1}</span>
+                <span className="result">{t('Skipped', 'Overgeslagen')}</span>
+                <span className="small muted">{t('Log it', 'Toch loggen')}</span>
+              </button>
             );
           }
           if (s) {
@@ -483,7 +503,7 @@ export default function WorkoutPage() {
             <div className="set-later" key={i}>
               <span className="set-no">{i + 1}</span>
               <span className="result">
-                {bodyweight ? '' : `${kg(sets.length ? sets[sets.length - 1].weight : ex.targetWeight)} `}
+                {bodyweight ? '' : `${kg(sets.findLast((x) => x.completed)?.weight ?? ex.targetWeight)} `}
                 <small>{bodyweight ? '' : 'kg × '}</small>
                 {ex.repTargets[i] ?? ex.repMin}
                 {bodyweight && <small> {t('reps', 'herh.')}</small>}

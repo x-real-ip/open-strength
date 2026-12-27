@@ -854,6 +854,16 @@ button.list-row:active {
   font-weight: 500;
 }
 
+.set-done.skipped .set-no,
+.set-done.skipped .result {
+  color: var(--chalk-3);
+}
+
+.set-done.skipped .result {
+  font-size: 20px;
+  font-weight: 500;
+}
+
 .set-active {
   border-radius: var(--r-panel);
   background: var(--deck);

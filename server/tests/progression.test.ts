@@ -109,3 +109,15 @@ test('start weights are rounded to steps and AI suggestions are clamped', () => 
   assert.equal(clampStartWeight(undefined, benchDef, profile), 40);
   assert.equal(clampStartWeight(60, getExercise('pull_up')!, profile), 0);
 });
+
+test('a skipped set is not done, but never a miss; the others keep their set number', () => {
+  const skippedSecond = [{ ...s(40, 12, 2), index: 0 }, { ...s(40, 12, 2), index: 2 }];
+  const r = evaluateProgression({ ...bench, session: skippedSecond, previous: [s(40, 7), s(40, 7), s(40, 7)] });
+  assert.equal(r.decision, 'hold', 'no increase without all sets, and no decrease because of the skip');
+  assert.equal(r.nextWeight, 40);
+  assert.deepEqual(r.repTargets, [12, 8, 12]);
+  assert.match(r.reason.en, /You did 2 of 3 sets/);
+
+  const missedThird = evaluateProgression({ ...bench, session: [{ ...s(40, 10), index: 0 }, { ...s(40, 7), index: 2 }] });
+  assert.match(missedThird.reason.en, /^Set 3 stayed below 8 reps/);
+});

@@ -83,6 +83,7 @@ export default function SummaryPage() {
                 <div className="sets-line">
                   {t('Today', 'Vandaag')}: {o.sets.map((x) => (bw ? x.reps : `${kg(x.weight)}×${x.reps}`)).join(', ')}
                   {o.weightNote ? ` (${o.weightNote})` : ''}
+                  {o.skippedSets > 0 && `, ${t(`${o.skippedSets} skipped`, `${o.skippedSets} overgeslagen`)}`}
                 </div>
                 {o.newRecords.map((r) => (
                   <span className="pr" key={r}>

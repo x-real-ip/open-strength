@@ -10,6 +10,8 @@ export interface SetResult {
   weight: number;
   reps: number;
   rir: number | null;
+  /** Position in the workout (0-based), when a skipped set makes it differ from the position in the list. */
+  index?: number;
 }
 
 export interface ProgressionInput {
@@ -64,7 +66,7 @@ function fill(n: number, value: number): number[] {
 function misses(sets: SetResult[], weight: number, repMin: number): number[] {
   const out: number[] = [];
   sets.forEach((s, i) => {
-    if (s.reps < repMin || s.weight < weight) out.push(i);
+    if (s.reps < repMin || s.weight < weight) out.push(s.index ?? i);
   });
   return out;
 }
@@ -91,7 +93,7 @@ export function evaluateProgression(input: ProgressionInput): ProgressionResult 
   const missed = misses(session, weight, repMin);
   const nextRepTargets = () =>
     Array.from({ length: sets }, (_, i) => {
-      const done = session[i]?.reps ?? repMin - 1;
+      const done = session.find((s, j) => (s.index ?? j) === i)?.reps ?? repMin - 1;
       return Math.min(repMax, Math.max(repMin, done + 1));
     });
 
@@ -202,7 +204,7 @@ export function evaluateProgression(input: ProgressionInput): ProgressionResult 
     };
   }
 
-  const shortOfTop = session.map((s, i) => (s.reps < repMax ? i : -1)).filter((i) => i >= 0);
+  const shortOfTop = session.map((s, i) => (s.reps < repMax ? (s.index ?? i) : -1)).filter((i) => i >= 0);
   const targets = nextRepTargets();
   return {
     decision: 'hold',
