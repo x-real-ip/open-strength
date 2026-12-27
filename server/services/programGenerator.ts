@@ -133,12 +133,15 @@ ${
 - rounds between 4 and 8: the block ends after rounds × days workouts. For intermediate and advanced lifters set deloadRound to the last round; otherwise null.
 - notes: at most one short technique cue per exercise, or an empty string.
 
+RATIONALE
+Explain the program to the person who will do it, in plain language without jargon: 3–5 short paragraphs separated by \\n, about 150–300 words in total. Cover what this program is meant to achieve for them, why this split and this order of days, why these main exercises, why this volume and these rep ranges, and how it takes their level, limitations, history and requested changes into account. Only claim what follows from the data above; promise no results.
+
 OUTPUT FORMAT (JSON only)
 {
   "name": "short program name",
   "rounds": 6,
   "deloadRound": 6,
-  "rationale": "2–4 sentences explaining the split, volume and how it fits the goal and limitations",
+  "rationale": "the explanation described under RATIONALE",
   "days": [
     { "name": "Upper A", "focus": "chest, back, shoulders",
       "exercises": [ { "exerciseId": "barbell_bench_press", "sets": 3, "repMin": 6, "repMax": 10, "restSeconds": 150, "startWeight": 40, "notes": "", "superset": null } ] }
@@ -172,7 +175,7 @@ export function sanitizeAiProgram(raw: unknown, profile: Profile, prefs: Prefs =
   });
 
   const deload = parsed.deloadRound && parsed.deloadRound >= 1 && parsed.deloadRound <= parsed.rounds ? Math.round(parsed.deloadRound) : null;
-  return { name: parsed.name.slice(0, 80), rounds: parsed.rounds, deloadRound: deload, source: 'ai', rationale: parsed.rationale.slice(0, 1500), days };
+  return { name: parsed.name.slice(0, 80), rounds: parsed.rounds, deloadRound: deload, source: 'ai', rationale: parsed.rationale.slice(0, 4000), days };
 }
 
 export interface GenerateResult {

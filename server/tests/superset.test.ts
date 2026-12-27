@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import type { Profile } from '../../shared/types.ts';
+import type { Profile, Program } from '../../shared/types.ts';
 import { getExercise } from '../services/exercises.ts';
+import { explainProgram, setsPerRound } from '../services/programExplain.ts';
 import { sanitizeAiProgram } from '../services/programGenerator.ts';
 import { normalizeSupersets } from '../services/programs.ts';
 import { buildTemplateProgram, exercisesPerSession, pairIntoSupersets } from '../services/programTemplates.ts';
@@ -134,4 +135,33 @@ test('AI supersets are validated: broken pairs lose their label', () => {
   );
   assert.deepEqual(labels(draft.days[0].exercises), ['A', 'A', null, null]);
   assert.deepEqual(labels(draft.days[1].exercises), [null]);
+});
+
+/** A draft as the explanation sees a saved program. */
+function asProgram(draft: ReturnType<typeof buildTemplateProgram>, source: 'ai' | 'template' = 'template'): Program {
+  const days = draft.days.map((d, dayIndex) => ({ id: dayIndex, dayIndex, name: `Day ${dayIndex + 1}`, focus: '', exercises: d.exercises.map((e) => ({ ...e, name: getExercise(e.exerciseId)!.name })) }));
+  return { ...draft, source, days, totalWorkouts: days.length * draft.rounds, deloadFrom: null } as unknown as Program;
+}
+
+test('the explanation fits the split and shows the AI\'s own words', () => {
+  const textOf = (p: Program, who: Profile, title: string) => explainProgram(p, who).find((s) => s.title === title)?.text.join('\n') ?? '';
+  assert.match(textOf(asProgram(buildTemplateProgram(profile)), profile, 'Schedule'), /Every day trains your whole body/);
+  const split = { ...profile, trainingDays: 4, sessionMinutes: 60 };
+  assert.match(textOf(asProgram(buildTemplateProgram(split)), split, 'Schedule'), /recover while you train another/);
+
+  const ai = { ...asProgram(buildTemplateProgram(profile), 'ai'), rationale: 'First part.\n\nSecond part.' };
+  const own = explainProgram(ai, profile).find((s) => s.title === 'Why the AI built it this way');
+  assert.deepEqual(own?.text, ['First part.', 'Second part.']);
+
+  // Every goal and language gives a complete text.
+  for (const goal of ['hypertrophy', 'strength', 'conditioning', 'fat_loss'] as const)
+    for (const language of ['en', 'nl'] as const) assert.ok(explainProgram(ai, { ...profile, goal, language }).every((s) => s.text.length + (s.bullets?.length ?? 0) > 0));
+});
+
+test('sets per round: the main muscle counts fully, helpers half', () => {
+  const day = asProgram(buildTemplateProgram(profile)).days[0];
+  const bench = { ...day.exercises[0], exerciseId: 'barbell_bench_press', sets: 3 };
+  const totals = Object.fromEntries(setsPerRound([{ ...day, exercises: [bench] }]).map((v) => [v.muscle, v.sets]));
+  assert.equal(totals.chest, 3);
+  assert.equal(totals.triceps, 1.5);
 });

@@ -99,7 +99,7 @@ export default function ProgramPage() {
           {t('Look ahead', 'Vooruitkijken')}
         </button>
         <button role="tab" aria-pressed={view === 'how'} onClick={() => setView('how')}>
-          {t('How it was built', 'Hoe het is opgebouwd')}
+          {t('Goal and why', 'Doel en waarom')}
         </button>
       </div>
 

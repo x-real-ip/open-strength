@@ -63,7 +63,7 @@ export function exercisesPerSession({ sessionMinutes: minutes, supersets }: Pick
 
 type Region = 'lower' | 'push' | 'pull' | 'core';
 
-const REGION: Record<MovementPattern, Region> = {
+export const REGION: Record<MovementPattern, Region> = {
   squat: 'lower',
   lunge: 'lower',
   hinge: 'lower',
