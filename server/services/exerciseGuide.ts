@@ -1,11 +1,10 @@
-// Dutch names, how-to steps and example photos for every exercise in the library.
+// Dutch how-to steps and example photos for every curated exercise. Names stay English in both languages (exercises.ts).
 // Photos come from free-exercise-db (https://github.com/yuhonas/free-exercise-db, public
 // domain) and are bundled in web/public/exercises/<photo>-0.webp and -1.webp (start and
 // end position). `similar` marks photos that show a close variant rather than the exact
 // exercise (e.g. a cable version of a band exercise).
 
 export interface ExerciseGuide {
-  name: string;
   steps: string[];
   /** free-exercise-db id of the photos. */
   photo: string;
@@ -15,7 +14,6 @@ export interface ExerciseGuide {
 export const GUIDES: Record<string, ExerciseGuide> = {
   // Horizontal push
   barbell_bench_press: {
-    name: 'Bankdrukken (barbell)',
     photo: 'Barbell_Bench_Press_-_Medium_Grip',
     steps: [
       'Lig op de bank met je ogen onder de stang, voeten plat op de grond.',
@@ -25,7 +23,6 @@ export const GUIDES: Record<string, ExerciseGuide> = {
     ],
   },
   incline_barbell_bench_press: {
-    name: 'Schuin bankdrukken (barbell)',
     photo: 'Barbell_Incline_Bench_Press_-_Medium_Grip',
     steps: [
       'Zet de bank op 30–45° en lig met je ogen onder de stang.',
@@ -35,7 +32,6 @@ export const GUIDES: Record<string, ExerciseGuide> = {
     ],
   },
   dumbbell_bench_press: {
-    name: 'Bankdrukken (dumbbells)',
     photo: 'Dumbbell_Bench_Press',
     steps: [
       'Ga op de bank liggen met een dumbbell in elke hand op borsthoogte.',
@@ -45,7 +41,6 @@ export const GUIDES: Record<string, ExerciseGuide> = {
     ],
   },
   incline_dumbbell_press: {
-    name: 'Schuin bankdrukken (dumbbells)',
     photo: 'Incline_Dumbbell_Press',
     steps: [
       'Zet de bank op 30–45° en houd de dumbbells naast je bovenborst.',
@@ -54,7 +49,6 @@ export const GUIDES: Record<string, ExerciseGuide> = {
     ],
   },
   machine_chest_press: {
-    name: 'Chest press (machine)',
     photo: 'Machine_Bench_Press',
     steps: [
       'Stel de stoel zo in dat de handgrepen op borsthoogte zitten.',
@@ -64,7 +58,6 @@ export const GUIDES: Record<string, ExerciseGuide> = {
     ],
   },
   push_up: {
-    name: 'Opdrukken',
     photo: 'Pushups',
     steps: [
       'Handen iets breder dan je schouders, lichaam in één rechte lijn van hoofd tot hielen.',
@@ -74,7 +67,6 @@ export const GUIDES: Record<string, ExerciseGuide> = {
     ],
   },
   close_grip_bench_press: {
-    name: 'Smal bankdrukken',
     photo: 'Close-Grip_Barbell_Bench_Press',
     steps: [
       'Lig op de bank en pak de stang op schouderbreedte.',
@@ -85,7 +77,6 @@ export const GUIDES: Record<string, ExerciseGuide> = {
 
   // Chest isolation
   cable_fly: {
-    name: 'Cable fly',
     photo: 'Cable_Crossover',
     steps: [
       'Zet beide kabels hoog, pak de handgrepen en zet een stap naar voren.',
@@ -95,7 +86,6 @@ export const GUIDES: Record<string, ExerciseGuide> = {
     ],
   },
   dumbbell_fly: {
-    name: 'Dumbbell fly',
     photo: 'Dumbbell_Flyes',
     steps: [
       'Lig op de bank met de dumbbells boven je borst, handpalmen naar elkaar.',
@@ -105,7 +95,6 @@ export const GUIDES: Record<string, ExerciseGuide> = {
     ],
   },
   pec_deck: {
-    name: 'Pec deck (vlinder)',
     photo: 'Butterfly',
     steps: [
       'Stel de stoel zo in dat je handen op borsthoogte zitten.',
@@ -117,7 +106,6 @@ export const GUIDES: Record<string, ExerciseGuide> = {
 
   // Vertical push
   overhead_press: {
-    name: 'Schouderdrukken staand (barbell)',
     photo: 'Standing_Military_Press',
     steps: [
       'Sta met de stang op je bovenborst, handen net buiten schouderbreedte.',
@@ -127,7 +115,6 @@ export const GUIDES: Record<string, ExerciseGuide> = {
     ],
   },
   dumbbell_shoulder_press: {
-    name: 'Schouderdrukken (dumbbells)',
     photo: 'Dumbbell_Shoulder_Press',
     steps: [
       'Zit rechtop (bank rechtop) met de dumbbells naast je schouders.',
@@ -136,7 +123,6 @@ export const GUIDES: Record<string, ExerciseGuide> = {
     ],
   },
   machine_shoulder_press: {
-    name: 'Schouderdrukken (machine)',
     photo: 'Machine_Shoulder_Military_Press',
     steps: [
       'Stel de stoel zo in dat de handgrepen op schouderhoogte zitten.',
@@ -145,7 +131,6 @@ export const GUIDES: Record<string, ExerciseGuide> = {
     ],
   },
   kettlebell_press: {
-    name: 'Schouderdrukken (kettlebell)',
     photo: 'Two-Arm_Kettlebell_Military_Press',
     steps: [
       'Houd de kettlebells in de rackpositie: tegen je onderarm, op schouderhoogte.',
@@ -155,7 +140,6 @@ export const GUIDES: Record<string, ExerciseGuide> = {
     ],
   },
   pike_push_up: {
-    name: 'Pike push-up',
     photo: 'Handstand_Push-Ups',
     similar: 'De foto’s tonen een handstand push-up; de pike push-up is dezelfde beweging met je voeten op de grond.',
     steps: [
@@ -167,7 +151,6 @@ export const GUIDES: Record<string, ExerciseGuide> = {
 
   // Shoulder isolation / rear delts
   lateral_raise: {
-    name: 'Zijwaarts heffen (dumbbells)',
     photo: 'Side_Lateral_Raise',
     steps: [
       'Sta rechtop met een dumbbell in elke hand langs je lichaam.',
@@ -177,7 +160,6 @@ export const GUIDES: Record<string, ExerciseGuide> = {
     ],
   },
   cable_lateral_raise: {
-    name: 'Zijwaarts heffen (kabel)',
     photo: 'Cable_Seated_Lateral_Raise',
     steps: [
       'Zet de kabel laag en pak de handgreep met de hand die het verst van de machine is.',
@@ -186,7 +168,6 @@ export const GUIDES: Record<string, ExerciseGuide> = {
     ],
   },
   band_lateral_raise: {
-    name: 'Zijwaarts heffen (elastiek)',
     photo: 'Lateral_Raise_-_With_Bands',
     steps: [
       'Sta op het midden van het elastiek en pak de uiteinden vast.',
@@ -195,7 +176,6 @@ export const GUIDES: Record<string, ExerciseGuide> = {
     ],
   },
   face_pull: {
-    name: 'Face pull (kabel)',
     photo: 'Face_Pull',
     steps: [
       'Zet de kabel op ooghoogte met een touw, pak beide uiteinden met je duimen naar achteren.',
@@ -205,7 +185,6 @@ export const GUIDES: Record<string, ExerciseGuide> = {
     ],
   },
   reverse_dumbbell_fly: {
-    name: 'Reverse fly (dumbbells)',
     photo: 'Reverse_Flyes',
     steps: [
       'Buig voorover vanuit je heupen met een rechte rug, dumbbells onder je borst.',
@@ -214,7 +193,6 @@ export const GUIDES: Record<string, ExerciseGuide> = {
     ],
   },
   band_pull_apart: {
-    name: 'Pull-apart (elastiek)',
     photo: 'Band_Pull_Apart',
     steps: [
       'Houd het elastiek met gestrekte armen voor je op schouderhoogte.',
@@ -225,7 +203,6 @@ export const GUIDES: Record<string, ExerciseGuide> = {
 
   // Horizontal pull
   barbell_row: {
-    name: 'Voorovergebogen roeien (barbell)',
     photo: 'Bent_Over_Barbell_Row',
     steps: [
       'Pak de stang op schouderbreedte en buig voorover vanuit je heupen, rug recht, knieën licht gebogen.',
@@ -235,7 +212,6 @@ export const GUIDES: Record<string, ExerciseGuide> = {
     ],
   },
   dumbbell_row: {
-    name: 'Eenarmig roeien (dumbbell)',
     photo: 'One-Arm_Dumbbell_Row',
     steps: [
       'Zet een knie en een hand op de bank, rug recht en parallel aan de grond.',
@@ -245,7 +221,6 @@ export const GUIDES: Record<string, ExerciseGuide> = {
     ],
   },
   seated_cable_row: {
-    name: 'Roeien zittend (kabel)',
     photo: 'Seated_Cable_Rows',
     steps: [
       'Zit met je voeten tegen de steun, knieën licht gebogen, rug recht.',
@@ -254,7 +229,6 @@ export const GUIDES: Record<string, ExerciseGuide> = {
     ],
   },
   chest_supported_row: {
-    name: 'Roeien met borststeun (machine)',
     photo: 'Leverage_Iso_Row',
     steps: [
       'Stel de stoel in zodat de handgrepen op borsthoogte zitten, borst tegen het kussen.',
@@ -263,7 +237,6 @@ export const GUIDES: Record<string, ExerciseGuide> = {
     ],
   },
   kettlebell_row: {
-    name: 'Roeien (kettlebell)',
     photo: 'One-Arm_Kettlebell_Row',
     steps: [
       'Buig voorover vanuit je heupen met een rechte rug, kettlebell in één hand.',
@@ -272,7 +245,6 @@ export const GUIDES: Record<string, ExerciseGuide> = {
     ],
   },
   band_row: {
-    name: 'Roeien (elastiek)',
     photo: 'Seated_Cable_Rows',
     similar: 'De foto’s tonen roeien met een kabel; met een elastiek om je voeten of een paal is de beweging hetzelfde.',
     steps: [
@@ -284,7 +256,6 @@ export const GUIDES: Record<string, ExerciseGuide> = {
 
   // Vertical pull
   pull_up: {
-    name: 'Optrekken (pull-up)',
     photo: 'Pullups',
     steps: [
       'Hang aan de stang met je handen iets breder dan schouderbreedte, handpalmen van je af.',
@@ -293,7 +264,6 @@ export const GUIDES: Record<string, ExerciseGuide> = {
     ],
   },
   chin_up: {
-    name: 'Optrekken onderhands (chin-up)',
     photo: 'Chin-Up',
     steps: [
       'Hang aan de stang met je handen op schouderbreedte, handpalmen naar je toe.',
@@ -302,7 +272,6 @@ export const GUIDES: Record<string, ExerciseGuide> = {
     ],
   },
   lat_pulldown: {
-    name: 'Lat pulldown',
     photo: 'Wide-Grip_Lat_Pulldown',
     steps: [
       'Zet je knieën onder de steun en pak de stang iets breder dan schouderbreedte.',
@@ -312,7 +281,6 @@ export const GUIDES: Record<string, ExerciseGuide> = {
     ],
   },
   band_pulldown: {
-    name: 'Pulldown (elastiek)',
     photo: 'Wide-Grip_Lat_Pulldown',
     similar: 'De foto’s tonen de lat pulldown aan een kabel; met een hoog vastgemaakt elastiek is de beweging hetzelfde.',
     steps: [
@@ -324,7 +292,6 @@ export const GUIDES: Record<string, ExerciseGuide> = {
 
   // Squat
   back_squat: {
-    name: 'Squat (barbell)',
     photo: 'Barbell_Full_Squat',
     steps: [
       'Leg de stang op je bovenrug (niet op je nek), voeten op schouderbreedte, tenen licht naar buiten.',
@@ -334,7 +301,6 @@ export const GUIDES: Record<string, ExerciseGuide> = {
     ],
   },
   front_squat: {
-    name: 'Front squat',
     photo: 'Front_Barbell_Squat',
     steps: [
       'Leg de stang voor op je schouders, ellebogen hoog naar voren.',
@@ -343,7 +309,6 @@ export const GUIDES: Record<string, ExerciseGuide> = {
     ],
   },
   leg_press: {
-    name: 'Beenpers (leg press)',
     photo: 'Leg_Press',
     steps: [
       'Zit met je rug en billen tegen het kussen, voeten op schouderbreedte op het plateau.',
@@ -352,7 +317,6 @@ export const GUIDES: Record<string, ExerciseGuide> = {
     ],
   },
   hack_squat: {
-    name: 'Hack squat',
     photo: 'Hack_Squat',
     steps: [
       'Sta met je rug tegen het kussen, schouders onder de steunen, voeten op schouderbreedte.',
@@ -361,7 +325,6 @@ export const GUIDES: Record<string, ExerciseGuide> = {
     ],
   },
   goblet_squat: {
-    name: 'Goblet squat (dumbbell)',
     photo: 'Goblet_Squat',
     steps: [
       'Houd één dumbbell rechtop tegen je borst, voeten iets breder dan schouderbreedte.',
@@ -370,7 +333,6 @@ export const GUIDES: Record<string, ExerciseGuide> = {
     ],
   },
   kettlebell_goblet_squat: {
-    name: 'Goblet squat (kettlebell)',
     photo: 'Goblet_Squat',
     similar: 'De foto’s tonen de goblet squat met een dumbbell; met een kettlebell aan de handgreep is het hetzelfde.',
     steps: [
@@ -380,7 +342,6 @@ export const GUIDES: Record<string, ExerciseGuide> = {
     ],
   },
   bodyweight_squat: {
-    name: 'Squat (lichaamsgewicht)',
     photo: 'Bodyweight_Squat',
     steps: [
       'Sta met je voeten op schouderbreedte, armen voor je uit.',
@@ -391,7 +352,6 @@ export const GUIDES: Record<string, ExerciseGuide> = {
 
   // Lunge / single leg
   bulgarian_split_squat: {
-    name: 'Bulgarian split squat',
     photo: 'Split_Squat_with_Dumbbells',
     steps: [
       'Sta voor een bank en leg de wreef van je achterste voet erop, dumbbells in je handen.',
@@ -400,7 +360,6 @@ export const GUIDES: Record<string, ExerciseGuide> = {
     ],
   },
   walking_lunge: {
-    name: 'Lopende lunge (dumbbells)',
     photo: 'Dumbbell_Lunges',
     steps: [
       'Sta rechtop met een dumbbell in elke hand.',
@@ -409,7 +368,6 @@ export const GUIDES: Record<string, ExerciseGuide> = {
     ],
   },
   step_up: {
-    name: 'Step-up (dumbbells)',
     photo: 'Dumbbell_Step_Ups',
     steps: [
       'Sta voor een bank met een dumbbell in elke hand.',
@@ -418,7 +376,6 @@ export const GUIDES: Record<string, ExerciseGuide> = {
     ],
   },
   reverse_lunge: {
-    name: 'Achterwaartse lunge',
     photo: 'Dumbbell_Rear_Lunge',
     similar: 'De foto’s tonen de beweging met dumbbells; zonder gewicht gaat het precies zo.',
     steps: [
@@ -430,7 +387,6 @@ export const GUIDES: Record<string, ExerciseGuide> = {
 
   // Hinge
   deadlift: {
-    name: 'Deadlift',
     photo: 'Barbell_Deadlift',
     steps: [
       'Sta met de stang boven het midden van je voeten, voeten op heupbreedte.',
@@ -440,7 +396,6 @@ export const GUIDES: Record<string, ExerciseGuide> = {
     ],
   },
   romanian_deadlift: {
-    name: 'Roemeense deadlift (barbell)',
     photo: 'Romanian_Deadlift',
     steps: [
       'Sta rechtop met de stang voor je bovenbenen, knieën licht gebogen.',
@@ -450,7 +405,6 @@ export const GUIDES: Record<string, ExerciseGuide> = {
     ],
   },
   dumbbell_romanian_deadlift: {
-    name: 'Roemeense deadlift (dumbbells)',
     photo: 'Stiff-Legged_Dumbbell_Deadlift',
     steps: [
       'Sta rechtop met de dumbbells voor je bovenbenen, knieën licht gebogen.',
@@ -459,7 +413,6 @@ export const GUIDES: Record<string, ExerciseGuide> = {
     ],
   },
   kettlebell_swing: {
-    name: 'Kettlebell swing',
     photo: 'One-Arm_Kettlebell_Swings',
     similar: 'De foto’s tonen de eenarmige variant; de app gaat uit van twee handen aan de kettlebell.',
     steps: [
@@ -470,7 +423,6 @@ export const GUIDES: Record<string, ExerciseGuide> = {
     ],
   },
   hip_thrust: {
-    name: 'Hip thrust (barbell)',
     photo: 'Barbell_Hip_Thrust',
     steps: [
       'Zit met je bovenrug tegen de bank, stang (met kussen) op je heupen.',
@@ -480,7 +432,6 @@ export const GUIDES: Record<string, ExerciseGuide> = {
     ],
   },
   glute_bridge: {
-    name: 'Bilbrug (glute bridge)',
     photo: 'Butt_Lift_Bridge',
     steps: [
       'Lig op je rug met gebogen knieën, voeten plat op de grond.',
@@ -491,7 +442,6 @@ export const GUIDES: Record<string, ExerciseGuide> = {
 
   // Leg isolation
   leg_extension: {
-    name: 'Beenstrekken (leg extension)',
     photo: 'Leg_Extensions',
     steps: [
       'Stel de machine zo in dat je knieën bij het draaipunt zitten en het kussen op je enkels ligt.',
@@ -500,7 +450,6 @@ export const GUIDES: Record<string, ExerciseGuide> = {
     ],
   },
   leg_curl: {
-    name: 'Beenbuigen (leg curl)',
     photo: 'Lying_Leg_Curls',
     steps: [
       'Lig (of zit) in de machine met het kussen net boven je hielen.',
@@ -509,7 +458,6 @@ export const GUIDES: Record<string, ExerciseGuide> = {
     ],
   },
   standing_calf_raise: {
-    name: 'Kuitheffen (machine)',
     photo: 'Standing_Calf_Raises',
     steps: [
       'Sta met de bal van je voeten op de rand, schouders onder de steunen.',
@@ -518,7 +466,6 @@ export const GUIDES: Record<string, ExerciseGuide> = {
     ],
   },
   dumbbell_calf_raise: {
-    name: 'Kuitheffen (dumbbells)',
     photo: 'Standing_Dumbbell_Calf_Raise',
     steps: [
       'Sta met een dumbbell in elke hand, eventueel met je voorvoeten op een verhoging.',
@@ -527,7 +474,6 @@ export const GUIDES: Record<string, ExerciseGuide> = {
     ],
   },
   bodyweight_calf_raise: {
-    name: 'Kuitheffen op één been',
     photo: 'Standing_Dumbbell_Calf_Raise',
     similar: 'De foto’s tonen kuitheffen met dumbbells op twee benen; op één been zonder gewicht is de beweging hetzelfde.',
     steps: [
@@ -539,7 +485,6 @@ export const GUIDES: Record<string, ExerciseGuide> = {
 
   // Arms
   barbell_curl: {
-    name: 'Bicepscurl (barbell)',
     photo: 'Barbell_Curl',
     steps: [
       'Sta rechtop met de stang op schouderbreedte, handpalmen naar voren.',
@@ -548,7 +493,6 @@ export const GUIDES: Record<string, ExerciseGuide> = {
     ],
   },
   dumbbell_curl: {
-    name: 'Bicepscurl (dumbbells)',
     photo: 'Dumbbell_Bicep_Curl',
     steps: [
       'Sta rechtop met een dumbbell in elke hand, handpalmen naar voren.',
@@ -557,7 +501,6 @@ export const GUIDES: Record<string, ExerciseGuide> = {
     ],
   },
   hammer_curl: {
-    name: 'Hammer curl',
     photo: 'Hammer_Curls',
     steps: [
       'Sta rechtop met de dumbbells naast je lichaam, handpalmen naar elkaar.',
@@ -566,7 +509,6 @@ export const GUIDES: Record<string, ExerciseGuide> = {
     ],
   },
   cable_curl: {
-    name: 'Bicepscurl (kabel)',
     photo: 'Standing_Biceps_Cable_Curl',
     steps: [
       'Zet de kabel laag met een stang en sta rechtop, handpalmen naar boven.',
@@ -575,7 +517,6 @@ export const GUIDES: Record<string, ExerciseGuide> = {
     ],
   },
   band_curl: {
-    name: 'Bicepscurl (elastiek)',
     photo: 'Standing_Biceps_Cable_Curl',
     similar: 'De foto’s tonen de curl aan een kabel; staand op een elastiek gaat het hetzelfde.',
     steps: [
@@ -585,7 +526,6 @@ export const GUIDES: Record<string, ExerciseGuide> = {
     ],
   },
   triceps_pushdown: {
-    name: 'Triceps pushdown (kabel)',
     photo: 'Triceps_Pushdown',
     steps: [
       'Zet de kabel hoog en pak de stang of het touw, ellebogen tegen je zij.',
@@ -594,7 +534,6 @@ export const GUIDES: Record<string, ExerciseGuide> = {
     ],
   },
   overhead_triceps_extension: {
-    name: 'Triceps boven het hoofd (dumbbell)',
     photo: 'Standing_Dumbbell_Triceps_Extension',
     steps: [
       'Houd één dumbbell met twee handen boven je hoofd.',
@@ -603,7 +542,6 @@ export const GUIDES: Record<string, ExerciseGuide> = {
     ],
   },
   skull_crusher: {
-    name: 'Skull crusher (EZ-stang)',
     photo: 'EZ-Bar_Skullcrusher',
     steps: [
       'Lig op de bank met de EZ-stang boven je borst, armen gestrekt.',
@@ -612,7 +550,6 @@ export const GUIDES: Record<string, ExerciseGuide> = {
     ],
   },
   bench_dip: {
-    name: 'Dips op een bank',
     photo: 'Bench_Dips',
     steps: [
       'Zet je handen achter je op de rand van een bank, benen naar voren.',
@@ -621,7 +558,6 @@ export const GUIDES: Record<string, ExerciseGuide> = {
     ],
   },
   band_pushdown: {
-    name: 'Triceps pushdown (elastiek)',
     photo: 'Triceps_Pushdown',
     similar: 'De foto’s tonen de pushdown aan een kabel; met een hoog vastgemaakt elastiek is het hetzelfde.',
     steps: [
@@ -633,7 +569,6 @@ export const GUIDES: Record<string, ExerciseGuide> = {
 
   // Core
   cable_crunch: {
-    name: 'Cable crunch',
     photo: 'Cable_Crunch',
     steps: [
       'Kniel voor de hoge kabel en houd het touw naast je hoofd.',
@@ -642,7 +577,6 @@ export const GUIDES: Record<string, ExerciseGuide> = {
     ],
   },
   pallof_press: {
-    name: 'Pallof press',
     photo: 'Pallof_Press',
     steps: [
       'Sta zijwaarts naast de kabel op borsthoogte, handgreep met twee handen tegen je borst.',
@@ -651,7 +585,6 @@ export const GUIDES: Record<string, ExerciseGuide> = {
     ],
   },
   hanging_knee_raise: {
-    name: 'Hangend knieheffen',
     photo: 'Hanging_Leg_Raise',
     similar: 'De foto’s tonen de zwaardere variant met gestrekte benen; trek voor knieheffen je knieën op.',
     steps: [
@@ -661,7 +594,6 @@ export const GUIDES: Record<string, ExerciseGuide> = {
     ],
   },
   dead_bug: {
-    name: 'Dead bug',
     photo: 'Dead_Bug',
     steps: [
       'Lig op je rug met je armen omhoog en je knieën 90° boven je heupen.',

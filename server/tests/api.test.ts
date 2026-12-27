@@ -324,11 +324,12 @@ test('everything the user sees follows the language in the profile', async () =>
   assert.ok(program.days.flatMap((d: any) => d.exercises).some((e: any) => /Eerste schatting|Meegenomen|Geschat|lichaamsgewicht/.test(e.target.reason)));
   assert.ok(explanation.some((s: any) => s.title === 'Wie het heeft gemaakt'));
   const bench = program.days.flatMap((d: any) => d.exercises).find((e: any) => e.exerciseId === 'barbell_bench_press');
-  if (bench) assert.equal(bench.name, 'Bankdrukken (barbell)');
+  if (bench) assert.equal(bench.name, 'Barbell bench press');
 
-  // The library: Dutch names and steps for curated exercises, English for imported ones.
+  // The library: names are English in both languages; curated exercises have Dutch steps.
   const nl = (await app.inject({ method: 'GET', url: '/api/exercises?lang=nl' })).json();
-  assert.equal(nl.find((e: any) => e.id === 'barbell_bench_press').name, 'Bankdrukken (barbell)');
+  assert.equal(nl.find((e: any) => e.id === 'barbell_bench_press').name, 'Barbell bench press');
+  assert.match(nl.find((e: any) => e.id === 'barbell_bench_press').steps[0], /^Lig op de bank/);
   assert.equal(nl.find((e: any) => e.id === 'Box_Squat').name, 'Box Squat');
   const enLib = (await app.inject({ method: 'GET', url: '/api/exercises?lang=en' })).json();
   assert.equal(enLib.find((e: any) => e.id === 'barbell_bench_press').name, 'Barbell bench press');

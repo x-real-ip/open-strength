@@ -61,7 +61,7 @@ function systemPrompt(lang: Lang): string {
   return [
     'You are an experienced, evidence-based strength coach who designs training programs.',
     'You reply with exactly one JSON object and nothing else.',
-    `Write all human-readable text (name, focus, rationale, notes) in ${AI_LANGUAGE[lang]}.`,
+    `Write all human-readable text (name, focus, rationale, notes) in ${AI_LANGUAGE[lang]}. Keep exercise names in English, exactly as in the list, also inside that text.`,
   ].join(' ');
 }
 
