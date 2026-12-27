@@ -2,18 +2,20 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { all } from '../db.ts';
 import { langOf, pick } from '../i18n.ts';
-import { todayGoal } from '../services/activity.ts';
+import { localDate } from '../../shared/activityPoints.ts';
+import { loggedActivities, todayGoal } from '../services/activity.ts';
 import { applyBodyWeight } from '../services/bodyWeight.ts';
-import { goalClash, linkStatus, nutritionFacts, nutritionPhase, stallNote } from '../services/nutrilog.ts';
+import { goalClash, linkStatus, nutritionFacts, nutritionPhase, nutritionToday, stallNote } from '../services/nutrilog.ts';
 import { getProfile } from '../services/profile.ts';
-import { detectStalls } from '../services/stats.ts';
+import { detectStalls, strengthTrend } from '../services/stats.ts';
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const range = z.object({ from: z.string().regex(DAY), to: z.string().regex(DAY) });
 
 /**
  * The versioned API for Open Nutrilog (/api/integration/v1/*): a bearer token only, checked in authHook (404 when no
- * token is configured). Data goes one way: Open Nutrilog sends weigh-ins here and reads only the workouts. Plus
+ * token is configured). Open Nutrilog sends weigh-ins here and reads the workouts, the logged activities and the
+ * strength trend; nothing is sent to it. Plus
  * /api/linked/nutrition, which the PWA calls after the page has rendered. GET /activity is for Home Assistant and has
  * its own token.
  */
@@ -45,6 +47,15 @@ export async function integrationRoutes(app: FastifyInstance) {
       volumeKg: Math.round(r.volume),
     }));
   });
+
+  // Activities logged by hand, by day, with the MET they were logged at. No gym workouts (above) and no steps.
+  app.get('/api/integration/v1/activities', async (req) => {
+    const { from, to } = range.parse(req.query);
+    return loggedActivities(from, to);
+  });
+
+  // Whether strength holds up: the last three weeks against the four before. Open Nutrilog uses it for the pace of a cut.
+  app.get('/api/integration/v1/strength-trend', async () => strengthTrend());
 
   // Activity points, flat and small, for Home Assistant's REST sensors. `points` and `byGroup` are this week's; `goal`,
   // `carried`, `remaining` and `percent` are about today's goal, and `streak` counts days.
@@ -87,6 +98,7 @@ export async function integrationRoutes(app: FastifyInstance) {
     const lang = langOf(profile);
     const status = await linkStatus();
     const phase = status === 'ok' ? await nutritionPhase() : null;
+    const today = phase ? await nutritionToday(localDate()) : null;
     const notes: Record<string, string> = {};
     if (phase) {
       for (const s of await detectStalls()) {
@@ -98,6 +110,7 @@ export async function integrationRoutes(app: FastifyInstance) {
     return {
       status,
       phase,
+      today,
       facts: phase ? nutritionFacts(phase, lang) : null,
       clash: clash ? pick(clash, lang) : null,
       stallNotes: notes,

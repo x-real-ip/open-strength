@@ -3,8 +3,8 @@
 // Open Nutrilog is down the link is "not reachable" and the app carries on.
 //
 // Data goes one way, from Open Nutrilog to here: when the apps are linked, Open Nutrilog sends its weigh-ins (your
-// weight is entered there, not here) and this app reads its nutrition phase. Nothing is sent from here to Open
-// Nutrilog; it only reads the workouts through the integration API.
+// weight is entered there, not here) and this app reads its nutrition phase and today's intake. Nothing is sent from
+// here to Open Nutrilog; it reads the workouts, logged activities and strength trend through the integration API.
 //
 // Nutrition is context only: the coach and program design get a summary, and a stall can get a note. The
 // progression engine (progression.ts) never sees any of it.
@@ -82,6 +82,21 @@ async function cachedGet<T>(path: string): Promise<T | null> {
 
 export async function nutritionPhase(): Promise<NutritionPhase | null> {
   return cachedGet<NutritionPhase>('/phase');
+}
+
+/** Today's food against its target (GET /api/integration/v1/days). */
+export interface NutritionToday {
+  kcal: number;
+  proteinG: number;
+  targetKcal: number;
+  targetProteinG: number;
+}
+
+/** What is eaten today and today's target; null when not linked, not reachable, or without a target. */
+export async function nutritionToday(day: string): Promise<NutritionToday | null> {
+  const d = (await cachedGet<(NutritionToday & { targetKcal: number | null; targetProteinG: number | null })[]>(`/days?from=${day}&to=${day}`))?.[0];
+  if (!d || d.targetKcal === null || d.targetProteinG === null) return null;
+  return { kcal: d.kcal, proteinG: d.proteinG, targetKcal: d.targetKcal, targetProteinG: d.targetProteinG };
 }
 
 /** The status after the latest call (or a fresh check). */

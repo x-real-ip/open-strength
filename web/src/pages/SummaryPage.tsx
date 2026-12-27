@@ -1,6 +1,7 @@
 import { Link, useParams } from 'react-router-dom';
 import { api } from '../api.ts';
 import { DecisionTag, ErrorState, Loading, useLoad } from '../components/ui.tsx';
+import { NutritionToday } from '../components/NutritionToday.tsx';
 import { compact, kg } from '../format.ts';
 import { t } from '../i18n.ts';
 
@@ -47,6 +48,8 @@ export default function SummaryPage() {
           ))}
         </section>
       )}
+
+      <NutritionToday />
 
       <section className="section">
         <h2>{t('Next workout', 'Volgende training')}</h2>

@@ -13,6 +13,7 @@ const testDb = await startTestDb();
 // A fake Open Nutrilog that records what it receives.
 const received: { method: string; url: string; auth: string; body: string }[] = [];
 let nutrilogDown = false;
+let days: unknown[] = [];
 let phase: Record<string, unknown> = {
   phase: 'cut',
   ratePctPerWeek: 0.75,
@@ -33,6 +34,7 @@ const fake = http.createServer((req, res) => {
     received.push({ method: req.method!, url: req.url!, auth: String(req.headers.authorization), body });
     res.setHeader('content-type', 'application/json');
     if (req.url === '/api/integration/v1/phase') res.end(JSON.stringify(phase));
+    else if (req.url?.startsWith('/api/integration/v1/days?')) res.end(JSON.stringify(days));
     else res.end(JSON.stringify({ ok: true }));
   });
 });
@@ -43,6 +45,7 @@ const { config } = await import('../config.ts');
 const { openDb, closeDb } = await import('../db.ts');
 const { initAuth } = await import('../auth.ts');
 const { buildApp } = await import('../app.ts');
+const { trendOf } = await import('../services/stats.ts');
 const { clearNutrilogCache, goalClash, stallNote } = await import('../services/nutrilog.ts');
 
 await openDb(testDb.url);
@@ -89,6 +92,7 @@ beforeEach(async () => {
   config.auth.mode = 'none';
   link(false);
   nutrilogDown = false;
+  days = [];
   received.length = 0;
   await call('POST', '/api/import/json', { app: 'open-strength', tables: {} });
 });
@@ -128,7 +132,7 @@ test('integration API: 404 without a token, 401 with a wrong one or only a sessi
   assert.equal((await call('GET', WORKOUTS, undefined, bearer)).status, 200, 'the token works in every auth mode');
 });
 
-test('integration API: workouts by day and body weights in; nothing else to read', async () => {
+test('integration API: workouts by day and body weights in; no profile or weights to read', async () => {
   link(true);
   const { workout } = await trainOnce();
   // Data goes one way: Open Nutrilog reads no profile or weight history from here.
@@ -153,6 +157,52 @@ test('integration API: workouts by day and body weights in; nothing else to read
   await call('DELETE', `/api/integration/v1/body-weights/${day}`, undefined, bearer);
   assert.deepEqual((await call('GET', '/api/body-weights')).body.entries, []);
   assert.ok(!received.some((r) => r.url.includes('body-weights')), 'nothing is echoed back');
+});
+
+test('integration API: activities logged by hand with their MET; no gym workouts and no steps', async () => {
+  link(true);
+  await trainOnce();
+  const { types } = (await call('GET', '/api/activity-types')).body;
+  const commute = types.find((t: any) => t.compendiumCode === '01011');
+  await call('POST', '/api/activity-logs', { activityTypeId: commute.id, performedOn: '2026-11-20', durationMin: 40 });
+  await call('PUT', '/api/steps/2026-11-20', { steps: 9000 });
+  const ACTIVITIES = '/api/integration/v1/activities';
+  const list = (await call('GET', `${ACTIVITIES}?from=2026-11-01&to=2027-12-31`, undefined, bearer)).body;
+  assert.deepEqual(list.map(({ id, ...a }: any) => a), [{ date: '2026-11-20', name: 'Cycling, commute', category: 'cycling', minutes: 40, met: 6.8 }], 'the finished workout is in /workouts');
+  assert.deepEqual((await call('GET', `${ACTIVITIES}?from=2026-11-21&to=2026-11-22`, undefined, bearer)).body, []);
+  assert.equal((await call('GET', `${ACTIVITIES}?from=x&to=y`, undefined, bearer)).status, 400);
+  assert.equal((await call('GET', `${ACTIVITIES}?from=2026-11-01&to=2026-11-30`)).status, 401);
+  const trend = (await call('GET', '/api/integration/v1/strength-trend', undefined, bearer)).body;
+  assert.deepEqual(trend, { exercises: 0, changePct: null, down: 0, up: 0 }, 'one workout is no trend');
+});
+
+test('strength trend: medians of three weeks against the four before, no deloads or bodyweight work', () => {
+  const now = new Date('2026-12-01T12:00:00Z');
+  const session = (daysAgo: number, e1rm: number, isDeload = false) => ({ date: new Date(now.getTime() - daysAgo * 86_400_000).toISOString(), isDeload, e1rm });
+  const falling = [session(40, 100), session(33, 102), session(26, 101), session(18, 60, true), session(12, 96), session(5, 95), session(2, 97)];
+  const rising = [session(35, 50), session(28, 50), session(14, 52), session(7, 52)];
+  assert.deepEqual(trendOf([falling, rising], now), { exercises: 2, changePct: -0.5, down: 1, up: 1 });
+  assert.deepEqual(trendOf([falling], now), { exercises: 1, changePct: -5, down: 1, up: 0 }, 'the deload does not count');
+  const tooFew = [session(30, 100), session(12, 90), session(5, 90)];
+  const bodyweight = [session(35, 0), session(28, 0), session(14, 0), session(7, 0)];
+  const longAgo = [session(80, 100), session(70, 100), session(14, 90), session(7, 90)];
+  assert.deepEqual(trendOf([tooFew, bodyweight, longAgo, []], now), { exercises: 0, changePct: null, down: 0, up: 0 });
+});
+
+test("what is left to eat today: from Open Nutrilog's day, null without a target or a link", async () => {
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Amsterdam' }).format(new Date());
+  days = [{ date: today, kcal: 1600, proteinG: 115, carbsG: 150, fatG: 50, targetKcal: 2222, targetProteinG: 160, isTrainingDay: true, complete: false }];
+  assert.equal((await call('GET', '/api/linked/nutrition')).body.today, null, 'not linked');
+  link(true);
+  assert.deepEqual((await call('GET', '/api/linked/nutrition')).body.today, { kcal: 1600, proteinG: 115, targetKcal: 2222, targetProteinG: 160 });
+  assert.ok(received.some((r) => r.url === `/api/integration/v1/days?from=${today}&to=${today}`));
+  assert.ok(received.every((r) => r.method === 'GET'), 'only read');
+  clearNutrilogCache();
+  days = [{ date: today, kcal: 0, proteinG: 0, targetKcal: null, targetProteinG: null }];
+  assert.equal((await call('GET', '/api/linked/nutrition')).body.today, null, 'no target yet');
+  clearNutrilogCache();
+  nutrilogDown = true;
+  assert.equal((await call('GET', '/api/linked/nutrition')).body.today, null);
 });
 
 test("activity points for Home Assistant: its own read-only token, today's goal and the points of the week", async () => {
