@@ -7,6 +7,7 @@ import {
   estimateKcal,
   summarizeWeek,
   type ActivityCategory,
+  type DayGoal,
   type PointsGroup,
 } from '@shared/activityPoints.ts';
 import { activityOpsAll } from './offlineStore.ts';
@@ -46,6 +47,24 @@ export function stepsLabel(s: DailySteps): string {
 /** "Mon 14" style label for a YYYY-MM-DD date. */
 export function dayLabel(date: string, opts: Intl.DateTimeFormatOptions = { weekday: 'short' }): string {
   return new Date(`${date}T12:00:00Z`).toLocaleDateString(locale(), { timeZone: 'UTC', ...opts });
+}
+
+/** Where today's goal comes from: "Daily goal 100 + 30 short from earlier days". Null when nothing was carried over. */
+export function carryLabel(g: DayGoal): string | null {
+  if (g.carried === 0) return null;
+  return g.carried > 0
+    ? t(`Daily goal ${points(g.base)} + ${points(g.carried)} short from earlier days`, `Dagdoel ${points(g.base)} + ${points(g.carried)} tekort van eerdere dagen`)
+    : t(`Daily goal ${points(g.base)} − ${points(-g.carried)} extra from earlier days`, `Dagdoel ${points(g.base)} − ${points(-g.carried)} over van eerdere dagen`);
+}
+
+/** Today in a few words: what is left, or what tomorrow gets off. */
+export function dayStatus(g: DayGoal): string {
+  if (!g.reached) return t(`${points(g.goal - g.total)} to go`, `Nog ${points(g.goal - g.total)} te gaan`);
+  if (g.balance === 0) return t("Today's goal reached", 'Dagdoel gehaald');
+  const extra = points(-g.balance);
+  return g.goal === 0
+    ? t(`Nothing needed today; you are ${extra} points ahead`, `Vandaag hoeft niets; je staat ${extra} punten voor`)
+    : t(`Today's goal reached; ${extra} comes off the next days`, `Dagdoel gehaald; ${extra} gaat van de volgende dagen af`);
 }
 
 /** An entry as shown on the device: a server entry, or one that only exists in the queue so far. */

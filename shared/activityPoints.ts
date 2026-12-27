@@ -7,7 +7,7 @@
 // so 1 point = 1 minute of walking at 3.5 MET ≈ 100 steps, and 10,000 steps = 100 points.
 
 export const TIME_ZONE = 'Europe/Amsterdam';
-export const DEFAULT_WEEKLY_POINTS_GOAL = 700;
+export const DEFAULT_DAILY_POINTS_GOAL = 100;
 /** Strength circuit with supersets: the default activity for a finished gym workout. */
 export const DEFAULT_WORKOUT_COMPENDIUM_CODE = '02055';
 /** The same for a workout of straight sets: strength training, multiple exercises. */
@@ -44,24 +44,56 @@ export function minutesForPoints(met: number, points: number): number {
   return minutes;
 }
 
-/**
- * Behind the pace for the week: fewer points than an even share of the goal up to and including this day
- * (Monday = day 1 of 7). Used for the evening reminder.
- */
-export function behindPace(total: number, goal: number, dayOfWeek: number): boolean {
-  return total < Math.ceil((goal * dayOfWeek) / 7);
+/** A day for the daily goal: its points, and the daily goal that applied (null: before the goal started counting). */
+export interface GoalDay {
+  date: string;
+  total: number;
+  base: number | null;
+}
+
+export interface DayGoal {
+  date: string;
+  total: number;
+  /** The daily goal itself, before the carry-over. */
+  base: number;
+  /** Carried over from the days before: above 0 is what was short, below 0 what was extra. */
+  carried: number;
+  /** What this day asks for: base + carried, never below 0. */
+  goal: number;
+  reached: boolean;
+  /** Carried over to the next day, with the same sign as `carried`. */
+  balance: number;
+}
+
+export interface GoalProgress {
+  /** The days that count, up to and including today. */
+  days: DayGoal[];
+  /** Days in a row with the goal reached. Today adds one once it is reached, and never breaks the streak. */
+  streak: number;
+  /** What the day after the last one starts with. */
+  carried: number;
 }
 
 /**
- * Today's points goal: what is still needed for the weekly goal, spread over the days left (today included). Only
- * points from earlier days count, so the goal is fixed for the whole day and does not move while logging today.
- * 0 when the weekly goal was already reached before today, or when today is not in the week.
+ * The daily goal with carry-over: what a day falls short is added to the next day, what it has extra is taken off,
+ * without a limit or a reset. A day's goal depends on earlier days only, so it does not move while logging that day.
+ * `carriedIn` and `streakIn` are where the days before the first one ended.
  */
-export function todayPointsGoal(weeklyGoal: number, days: { date: string; total: number }[], today: string): number {
-  const daysLeft = days.filter((d) => d.date >= today).length;
-  if (daysLeft === 0 || !days.some((d) => d.date === today)) return 0;
-  const before = days.filter((d) => d.date < today).reduce((sum, d) => sum + d.total, 0);
-  return Math.max(0, Math.ceil((weeklyGoal - before) / daysLeft));
+export function dayGoals(days: GoalDay[], today: string, carriedIn = 0, streakIn = 0): GoalProgress {
+  let carried = carriedIn;
+  let streak = streakIn;
+  const out: DayGoal[] = [];
+  for (const { date, total, base } of days) {
+    if (base === null || date > today) continue;
+    const goal = Math.max(0, base + carried);
+    const reached = total >= goal;
+    const balance = base + carried - total;
+    out.push({ date, total, base, carried, goal, reached, balance });
+    if (reached) streak++;
+    else if (date < today) streak = 0;
+    carried = balance;
+  }
+  return { days: out, streak, carried };
 }
 
 export function calculateStepPoints(steps: number): number {
@@ -176,16 +208,6 @@ export function lastWeeks(count: number, now: string | Date = new Date()): WeekR
   return Array.from({ length: count }, (_, i) => getWeekRange(addDays(current.start, -7 * (count - 1 - i))));
 }
 
-/**
- * How many weeks in a row the goal was reached, counted back from the last week in the list (oldest first).
- * The week in progress goes in separately: it adds one once its goal is reached, and never breaks the streak.
- */
-export function goalStreak(weeksBefore: { points: number; goal: number }[], current?: { points: number; goal: number }): number {
-  let streak = 0;
-  for (let i = weeksBefore.length - 1; i >= 0 && weeksBefore[i].points >= weeksBefore[i].goal; i--) streak++;
-  return current && current.points >= current.goal ? streak + 1 : streak;
-}
-
 /** The seven dates of a week, Monday first. */
 export function daysOf(range: WeekRange): string[] {
   return Array.from({ length: 7 }, (_, i) => addDays(range.start, i));
@@ -195,6 +217,16 @@ export interface WeekTotals {
   total: number;
   byGroup: Record<PointsGroup, number>;
   days: { date: string; total: number; byGroup: Record<PointsGroup, number> }[];
+}
+
+/** The daily goals of a week summary, up to and including today. */
+export function weekGoals(
+  summary: { days: { date: string; total: number }[]; goalBases?: (number | null)[]; carriedIn?: number; streakIn?: number },
+  today: string,
+): GoalProgress {
+  // A summary cached on a device before the daily goal existed has no goals.
+  const days = summary.days.map((d, i) => ({ date: d.date, total: d.total, base: summary.goalBases?.[i] ?? null }));
+  return dayGoals(days, today, summary.carriedIn, summary.streakIn);
 }
 
 const emptyGroups = (): Record<PointsGroup, number> => ({ steps: 0, cardio: 0, strength: 0, other: 0 });

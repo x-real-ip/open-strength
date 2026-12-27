@@ -291,6 +291,14 @@ const migrations: string[] = [
   `
   ALTER TABLE workouts ADD COLUMN IF NOT EXISTS exercise_order jsonb;
   `,
+  // 12: a daily points goal instead of a weekly one: a seventh of it, counting from today with nothing carried over.
+  `
+  INSERT INTO settings (key, value) VALUES ('activity', '{}') ON CONFLICT (key) DO NOTHING;
+  UPDATE settings SET value = ((value::jsonb - 'weeklyPointsGoal') || jsonb_build_object('dailyGoals', jsonb_build_array(jsonb_build_object(
+      'from', to_char(now() AT TIME ZONE 'Europe/Amsterdam', 'YYYY-MM-DD'),
+      'points', greatest(10, round(coalesce((value::jsonb ->> 'weeklyPointsGoal')::numeric, 700) / 7)::int)))))::text
+    WHERE key = 'activity' AND NOT (value::jsonb ? 'dailyGoals');
+  `,
 ];
 
 let pool: pg.Pool | null = null;

@@ -1,12 +1,13 @@
-// Today is for logging: the week in one line (the ring and breakdown are on Week), one-tap logging for today, what
+// Today is for logging: today's goal in one line (the days and the breakdown are on Week), one-tap logging for today, what
 // is logged today so far, and the next gym workout as one of the ways to earn points.
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import type { ActivityShortcut, ActivityType, TodayResponse } from '@shared/types.ts';
-import { calculateActivityPoints, localDate, pointsGroupOf, todayPointsGoal } from '@shared/activityPoints.ts';
+import { calculateActivityPoints, localDate, pointsGroupOf, weekGoals } from '@shared/activityPoints.ts';
 import { api, logActivity } from '../api.ts';
 import { useInfo } from '../App.tsx';
-import { dayLabel, GROUP_COLOR, points, stepsLabel, withPending, type ShownEntry } from '../activity.ts';
+import { carryLabel, dayLabel, dayStatus, GROUP_COLOR, points, stepsLabel, withPending, type ShownEntry } from '../activity.ts';
+import { Streak } from '../components/ActivityCharts.tsx';
 import { ActivitySheet, type GymStart } from '../components/ActivitySheet.tsx';
 import { StepsForm } from '../components/StepsForm.tsx';
 import { ErrorState, Fab, Loading, Sheet, toast, useLoad } from '../components/ui.tsx';
@@ -53,11 +54,11 @@ export default function TodayPage() {
   if (error || !data) return <ErrorState message={error ?? t('Loading failed', 'Laden is mislukt')} onRetry={reload} />;
   const [{ summary: server }, { types }] = data;
   const summary = withPending(server, types);
-  const left = Math.max(0, summary.goal - summary.total);
-  const day = summary.days.find((d) => d.date === today);
-  const todayTotal = day?.total ?? 0;
-  // What today needs to stay on track for the week; only earlier days count, so it holds for the whole day.
-  const todayGoal = todayPointsGoal(summary.goal, summary.days, today);
+  const todayTotal = summary.days.find((d) => d.date === today)?.total ?? 0;
+  // Missing only when offline with a summary from before today's week (or from before the daily goal).
+  const { days: goals, streak } = weekGoals(summary, today);
+  const goal = goals.find((g) => g.date === today);
+  const carry = goal && carryLabel(goal);
   const todayEntries = (summary.entries as ShownEntry[]).filter((e) => e.performedOn === today);
   const todaySteps = summary.steps.find((s) => s.date === today);
   const typeById = new Map(types.map((ty) => [ty.id, ty]));
@@ -71,26 +72,32 @@ export default function TodayPage() {
         <span className="faint small">{dayLabel(today, { weekday: 'long', day: 'numeric', month: 'long' })}</span>
       </div>
 
-      {/* The week in one line: the ring and the breakdown live on Week, so Today stays about logging. */}
-      <Link to="/activity" className="panel week-strip" aria-label={t(`${points(summary.total)} of ${points(summary.goal)} points this week`, `${points(summary.total)} van ${points(summary.goal)} punten deze week`)}>
+      {/* Today's goal in one line; the days and the breakdown live on Week, so Today stays about logging. */}
+      <Link
+        to="/activity"
+        className="panel goal-strip"
+        aria-label={goal ? t(`${points(todayTotal)} of ${points(goal.goal)} points today`, `${points(todayTotal)} van ${points(goal.goal)} punten vandaag`) : t(`${points(todayTotal)} points today`, `${points(todayTotal)} punten vandaag`)}
+      >
         <div className="spread">
           <span className="small">
-            <span className="faint">{t('This week', 'Deze week')}</span>{' '}
-            <b className="num week-strip-total">{points(summary.total)}</b> <span className="faint">/ {points(summary.goal)}</span>
+            <span className="faint">{t('Today', 'Vandaag')}</span> <b className="num today-points">{points(todayTotal)}</b>
+            {goal && <span className="faint today-goal"> / {points(goal.goal)}</span>} <span className="faint">{t('points', 'punten')}</span>
           </span>
           <span className="link-btn small">{t('Week ›', 'Week ›')}</span>
         </div>
-        <div className="week-strip-bar" aria-hidden="true">
-          <i className={summary.total >= summary.goal ? 'done' : ''} style={{ width: `${summary.goal > 0 ? Math.min(100, (summary.total / summary.goal) * 100) : 0}%` }} />
-        </div>
-        <div className="faint small">
-          {left > 0
-            ? t(`${points(left)} to go this week`, `Nog ${points(left)} deze week`)
-            : t('Weekly goal reached', 'Weekdoel gehaald')}
-          {summary.pendingCount > 0 && (
-            <span className="sync-badge"> · {t(`${summary.pendingCount} not synced`, `${summary.pendingCount} niet gesynchroniseerd`)}</span>
-          )}
-        </div>
+        {goal && (
+          <>
+            <div className="goal-strip-bar" aria-hidden="true">
+              <i className={goal.reached ? 'done' : ''} style={{ width: `${goal.reached ? 100 : (goal.total / goal.goal) * 100}%` }} />
+            </div>
+            <div className="small today-status">{dayStatus(goal)}</div>
+            {carry && <div className="faint small today-carry">{carry}</div>}
+            <Streak days={streak} reachedToday={goal.reached} />
+          </>
+        )}
+        {summary.pendingCount > 0 && (
+          <span className="sync-badge small">{t(`${summary.pendingCount} not synced`, `${summary.pendingCount} niet gesynchroniseerd`)}</span>
+        )}
       </Link>
 
       <section className="section">
@@ -102,27 +109,7 @@ export default function TodayPage() {
       </section>
 
       <section className="section">
-        <div className="spread">
-          <h2>{t('Logged today', 'Gelogd vandaag')}</h2>
-          <span className="small" aria-label={todayGoal > 0 ? t(`${points(todayTotal)} of ${points(todayGoal)} points today`, `${points(todayTotal)} van ${points(todayGoal)} punten vandaag`) : undefined}>
-            <b className="num today-points">{points(todayTotal)}</b>
-            {todayGoal > 0 && <span className="faint today-goal"> / {points(todayGoal)}</span>} <span className="faint">{t('points', 'punten')}</span>
-          </span>
-        </div>
-        {todayGoal > 0 ? (
-          <>
-            <div className="week-strip-bar today-bar" aria-hidden="true">
-              <i className={todayTotal >= todayGoal ? 'done' : ''} style={{ width: `${Math.min(100, (todayTotal / todayGoal) * 100)}%` }} />
-            </div>
-            <p className="faint small today-note">
-              {todayTotal >= todayGoal
-                ? t("Today's goal reached", 'Dagdoel gehaald')
-                : t(`${points(todayGoal - todayTotal)} more today keeps you on track for the week`, `Nog ${points(todayGoal - todayTotal)} vandaag houdt je op schema voor de week`)}
-            </p>
-          </>
-        ) : (
-          <p className="faint small today-note">{t('Weekly goal already reached; everything today is extra', 'Weekdoel al gehaald; alles van vandaag is extra')}</p>
-        )}
+        <h2 style={{ marginBottom: 12 }}>{t('Logged today', 'Gelogd vandaag')}</h2>
         {todayEntries.length === 0 && !todaySteps ? (
           <p className="faint small">{t('Nothing logged today yet.', 'Vandaag nog niets gelogd.')}</p>
         ) : (

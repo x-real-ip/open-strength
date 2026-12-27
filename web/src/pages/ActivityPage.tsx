@@ -1,17 +1,17 @@
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import type { DailySteps } from '@shared/types.ts';
-import { POINTS_GROUPS, addDays, getWeekRange, localDate } from '@shared/activityPoints.ts';
+import { POINTS_GROUPS, addDays, getWeekRange, localDate, weekGoals } from '@shared/activityPoints.ts';
 import { api } from '../api.ts';
-import { dayLabel, GROUP_COLOR, groupName, points, stepsLabel, withPending, type ShownEntry } from '../activity.ts';
-import { ActivityHistoryChart, DayBars, Streak, WeekRing } from '../components/ActivityCharts.tsx';
+import { carryLabel, dayLabel, dayStatus, GROUP_COLOR, groupName, points, stepsLabel, withPending, type ShownEntry } from '../activity.ts';
+import { ActivityHistoryChart, DayBars, Streak } from '../components/ActivityCharts.tsx';
 import { ActivitySheet } from '../components/ActivitySheet.tsx';
 import { StepsForm } from '../components/StepsForm.tsx';
 import { ErrorState, Fab, Loading, useLoad } from '../components/ui.tsx';
 import { useGymStart } from '../gym.ts';
 import { t } from '../i18n.ts';
 
-/** Week overview of activity points: progress to the goal, points per day, steps, the week's entries and earlier weeks. */
+/** Week overview of activity points: points and goal per day, steps, the week's entries and earlier weeks. */
 export default function ActivityPage() {
   const [params, setParams] = useSearchParams();
   const today = localDate();
@@ -43,7 +43,10 @@ export default function ActivityPage() {
   const [{ summary: server }, { types }] = data;
   const summary = withPending(server, types);
   const isCurrent = summary.week === current.week;
-  const left = Math.max(0, summary.goal - summary.total);
+  const { days: goals, streak } = weekGoals(summary, today);
+  const todayGoal = goals.find((g) => g.date === today);
+  const carry = todayGoal && carryLabel(todayGoal);
+  const reached = goals.filter((g) => g.reached).length;
   const goWeek = (offset: number) => {
     const next = getWeekRange(addDays(summary.start, offset * 7)).week;
     setParams(next === current.week ? {} : { week: next }, { replace: true });
@@ -67,32 +70,41 @@ export default function ActivityPage() {
       </div>
 
       <section className="panel act-hero">
-        <WeekRing total={summary.total} goal={summary.goal} />
-        <div className="stack" style={{ gap: 8 }}>
-          <div>
-            <div className="act-left">{left > 0 ? t(`${points(left)} to go`, `Nog ${points(left)}`) : t('Goal reached', 'Doel gehaald')}</div>
-            <div className="faint small">{t(`Weekly goal ${points(summary.goal)} points`, `Weekdoel ${points(summary.goal)} punten`)}</div>
+        <div>
+          <div className="act-left">
+            <span className="num week-total">{points(summary.total)}</span> {t('points', 'punten')}
           </div>
-          <div className="act-groups small">
-            {POINTS_GROUPS.filter((g) => summary.byGroup[g] > 0).map((g) => (
-              <div key={g} className="row" style={{ gap: 8 }}>
-                <i className="swatch" style={{ background: GROUP_COLOR[g] }} />
-                <span className="grow">{groupName(g)}</span>
-                <span className="num">{points(summary.byGroup[g])}</span>
-              </div>
-            ))}
-          </div>
-          <Streak before={summary.streakBefore} total={summary.total} goal={summary.goal} />
-          {summary.pendingCount > 0 && (
-            <span className="sync-badge">{t(`${summary.pendingCount} not synced`, `${summary.pendingCount} niet gesynchroniseerd`)}</span>
+          {goals.length > 0 && (
+            <div className="faint small">
+              {t(`Daily goal reached on ${reached} of ${goals.length} ${goals.length === 1 ? 'day' : 'days'}`, `Dagdoel gehaald op ${reached} van ${goals.length} ${goals.length === 1 ? 'dag' : 'dagen'}`)}
+            </div>
           )}
         </div>
+        <div className="act-groups small">
+          {POINTS_GROUPS.filter((g) => summary.byGroup[g] > 0).map((g) => (
+            <div key={g} className="row" style={{ gap: 8 }}>
+              <i className="swatch" style={{ background: GROUP_COLOR[g] }} />
+              <span className="grow">{groupName(g)}</span>
+              <span className="num">{points(summary.byGroup[g])}</span>
+            </div>
+          ))}
+        </div>
+        {todayGoal && (
+          <div className="small">
+            {t(`Today ${points(todayGoal.total)} of ${points(todayGoal.goal)}`, `Vandaag ${points(todayGoal.total)} van ${points(todayGoal.goal)}`)} · {dayStatus(todayGoal)}
+            {carry && <div className="faint">{carry}</div>}
+          </div>
+        )}
+        {todayGoal && <Streak days={streak} reachedToday={todayGoal.reached} />}
+        {summary.pendingCount > 0 && (
+          <span className="sync-badge small">{t(`${summary.pendingCount} not synced`, `${summary.pendingCount} niet gesynchroniseerd`)}</span>
+        )}
       </section>
 
       <StepsForm summary={summary} today={today} key={summary.week} />
 
       <section className="section">
-        <DayBars days={summary.days} goal={summary.goal} today={today} />
+        <DayBars days={summary.days} goals={goals} today={today} />
       </section>
 
       {history.data && <ActivityHistoryChart weeks={history.data.weeks} />}

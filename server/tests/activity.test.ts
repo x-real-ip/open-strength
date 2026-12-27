@@ -1,7 +1,7 @@
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { startTestDb } from './helpers.ts';
-import { getWeekRange, localDate } from '../../shared/activityPoints.ts';
+import { addDays, getWeekRange, localDate, weekGoals } from '../../shared/activityPoints.ts';
 
 process.env.WEB_DIR = '/nonexistent';
 const testDb = await startTestDb();
@@ -181,7 +181,6 @@ test('week summary and 12-week history add up stored points against the goal', a
   const res = await call('GET', `/api/activity/summary?week=${thisWeek.week}`);
   assert.equal(res.status, 200);
   const s = res.body.summary;
-  assert.equal(s.goal, 700);
   assert.equal(s.total, 200);
   assert.deepEqual(s.byGroup, { steps: 100, cardio: 100, strength: 0, other: 0 });
   assert.equal(s.days.length, 7);
@@ -192,13 +191,14 @@ test('week summary and 12-week history add up stored points against the goal', a
 
   const history = await call('GET', '/api/activity/history?weeks=12');
   assert.equal(history.body.weeks.length, 12);
-  assert.deepEqual(history.body.weeks.at(-1), { week: thisWeek.week, start: monday, points: 200, goal: 700 });
+  assert.deepEqual(history.body.weeks.at(-1), { week: thisWeek.week, start: monday, points: 200 });
   assert.equal(history.body.weeks.at(-2).points, 30);
   assert.equal((await call('GET', '/api/activity/history?weeks=0')).status, 400);
 
   // The coach gets the computed numbers, in the profile's language.
   const facts = await activityFacts('en');
-  assert.match(facts!, /200 of the weekly goal 700 \(steps 100, cardio 100\)/);
+  assert.match(facts!, /This week \(\S+\) 200 points \(steps 100, cardio 100\)/);
+  assert.match(facts!, /of today's goal 100 \(daily goal 100\)/);
   assert.match(facts!, new RegExp(`${lastWeek.week} 30`));
   // Without AI the coach answers with the facts; movement comes before the gym.
   const answer = (await call('POST', '/api/coach/messages', { content: 'How is my week?' })).body.messages[1].content as string;
@@ -209,33 +209,73 @@ test('week summary and 12-week history add up stored points against the goal', a
   await call('PUT', `/api/steps/${monday}`, { steps: 0 });
 });
 
-test('streak: weeks in a row with the goal reached before the week shown', async () => {
-  const weekAgo = (n: number) => getWeekRange(new Date(Date.parse(`${thisWeek.start}T12:00:00Z`) - 7 * n * 86_400_000));
-  const [w1, w2, w4] = [weekAgo(1), weekAgo(2), weekAgo(4)];
-  for (const w of [w1, w2, w4]) await call('PUT', `/api/steps/${w.start}`, { steps: 70_000 });
+const setGoals = (dailyGoals: { from: string; points: number }[]) => run("UPDATE settings SET value = (value::jsonb || $1::jsonb)::text WHERE key = 'activity'", [JSON.stringify({ dailyGoals })]);
+const goalToday = async () => {
+  const summary = (await call('GET', '/api/activity/summary')).body.summary;
+  const { days, streak } = weekGoals(summary, today);
+  return { ...days.at(-1)!, streak };
+};
 
-  assert.equal((await call('GET', '/api/activity/summary')).body.summary.streakBefore, 2, 'the week 3 ago was missed');
-  assert.equal((await call('GET', `/api/activity/summary?week=${w1.week}`)).body.summary.streakBefore, 1);
-  assert.match((await activityFacts('en'))!, /reached 2 week\(s\) in a row before this week/);
+test('daily goal: what earlier days were short or had extra carries over, also from before this week', async () => {
+  const ago = (n: number) => addDays(today, -n);
+  await run('DELETE FROM activity_logs');
+  await setGoals([{ from: ago(10), points: 100 }]);
+  await call('PUT', `/api/steps/${ago(12)}`, { steps: 90_000 }); // before the goal started: does not count
+  for (let n = 10; n >= 1; n--) await call('PUT', `/api/steps/${ago(n)}`, { steps: 10_000 });
+  assert.deepEqual([(await goalToday()).goal, (await goalToday()).streak], [100, 10]);
 
-  for (const w of [w1, w2, w4]) await call('PUT', `/api/steps/${w.start}`, { steps: 0 });
-  assert.equal((await call('GET', '/api/activity/summary')).body.summary.streakBefore, 0);
+  await call('PUT', `/api/steps/${ago(9)}`, { steps: 7_000 });
+  assert.deepEqual([(await goalToday()).carried, (await goalToday()).goal, (await goalToday()).streak], [30, 130, 0], '30 short nine days ago is still open');
+  await call('PUT', `/api/steps/${ago(1)}`, { steps: 18_000 });
+  assert.deepEqual([(await goalToday()).carried, (await goalToday()).goal, (await goalToday()).streak], [-50, 50, 1], 'yesterday made up for it, with 50 extra');
+  assert.match((await activityFacts('en'))!, /0 of today's goal 50 \(daily goal 100, minus 50 extra from earlier days\).*reached 1 day\(s\) in a row/);
+  assert.match((await activityFacts('nl'))!, /0 van het dagdoel 50 \(basis 100, min 50 over van eerdere dagen\)/);
+
+  // An earlier week shows its own days.
+  const past = (await call('GET', `/api/activity/summary?week=${getWeekRange(ago(10)).week}`)).body.summary;
+  const first = weekGoals(past, today).days[0];
+  assert.deepEqual([first.date, first.goal, first.carried], [ago(10), 100, 0]);
+
+  // A new goal counts from today; the days before keep theirs.
+  assert.equal((await call('PUT', '/api/activity/settings', { dailyPointsGoal: 120 })).status, 200);
+  assert.deepEqual([(await goalToday()).base, (await goalToday()).goal], [120, 70]);
+
+  // Nothing logged before the first activity: a new user is not behind for the days before they began.
+  for (const n of [12, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1]) await call('PUT', `/api/steps/${ago(n)}`, { steps: 0 });
+  await setGoals([{ from: today, points: 100 }]);
+  assert.deepEqual([(await goalToday()).goal, (await goalToday()).streak], [100, 0]);
 });
 
-test('settings: weekly goal and the activity a gym workout counts as', async () => {
+test('migration 12 turns a weekly goal into a seventh per day, counting from today', async () => {
+  const [{ value: before }] = await all<{ value: string }>("SELECT value FROM settings WHERE key = 'activity'");
+  const weekly = { ...JSON.parse(before), weeklyPointsGoal: 800, reminderTime: '21:00' };
+  delete weekly.dailyGoals;
+  for (const [stored, points] of [[weekly, 114], [{}, 100]] as const) {
+    await run("UPDATE settings SET value = $1 WHERE key = 'activity'", [JSON.stringify(stored)]);
+    await run('DELETE FROM schema_migrations WHERE version >= 12');
+    await migrate();
+    const [{ value }] = await all<{ value: string }>("SELECT value FROM settings WHERE key = 'activity'");
+    const after = JSON.parse(value);
+    assert.deepEqual(after.dailyGoals, [{ from: today, points }]);
+    assert.equal(after.weeklyPointsGoal, undefined);
+    assert.equal(after.reminderTime, 'reminderTime' in stored ? '21:00' : undefined, 'the other settings stay');
+  }
+  await run("UPDATE settings SET value = $1 WHERE key = 'activity'", [before]);
+});
+
+test('settings: daily goal and the activity a gym workout counts as', async () => {
   assert.deepEqual((await call('GET', '/api/activity/settings')).body, {
-    weeklyPointsGoal: 700,
+    dailyPointsGoal: 100,
     defaultWorkoutActivityTypeId: byCode('02055').id,
     reminder: true,
     reminderTime: '20:00',
     goalPush: true,
   });
-  assert.equal((await call('PUT', '/api/activity/settings', { weeklyPointsGoal: 0 })).status, 400);
+  assert.equal((await call('PUT', '/api/activity/settings', { dailyPointsGoal: 0 })).status, 400);
   assert.equal((await call('PUT', '/api/activity/settings', { defaultWorkoutActivityTypeId: 99999 })).status, 400);
-  const saved = await call('PUT', '/api/activity/settings', { weeklyPointsGoal: 800 });
-  assert.equal(saved.body.weeklyPointsGoal, 800);
-  assert.equal((await call('GET', '/api/activity/summary')).body.summary.goal, 800);
-  await call('PUT', '/api/activity/settings', { weeklyPointsGoal: 700 });
+  const saved = await call('PUT', '/api/activity/settings', { dailyPointsGoal: 120 });
+  assert.equal(saved.body.dailyPointsGoal, 120);
+  await call('PUT', '/api/activity/settings', { dailyPointsGoal: 100 });
 });
 
 async function finishedWorkout(minutes: number) {

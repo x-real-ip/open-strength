@@ -505,7 +505,6 @@ export interface ActivityWeekSummary {
   week: string;
   start: string;
   end: string;
-  goal: number;
   total: number;
   byGroup: Record<PointsGroup, number>;
   days: ActivityDay[];
@@ -513,15 +512,18 @@ export interface ActivityWeekSummary {
   steps: DailySteps[];
   /** Profile weight used for kcal, if any. */
   bodyWeightKg: number | null;
-  /** Weeks in a row with the goal reached, right before this week (this week itself not counted). */
-  streakBefore: number;
+  /** The daily goal per day, Monday first; null for days before the goal started counting. See dayGoals. */
+  goalBases: (number | null)[];
+  /** Carried over from before this week: above 0 is short, below 0 is extra. */
+  carriedIn: number;
+  /** Days in a row with the goal reached, right before this week. */
+  streakIn: number;
 }
 
 export interface ActivityHistoryWeek {
   week: string;
   start: string;
   points: number;
-  goal: number;
 }
 
 /** An activity and duration logged by hand recently: a one-tap shortcut on Today. */
@@ -531,10 +533,11 @@ export interface ActivityShortcut {
 }
 
 export interface ActivitySettings {
-  weeklyPointsGoal: number;
+  /** Points per day; what a day is short or has extra carries over to the next. */
+  dailyPointsGoal: number;
   /** Activity type a finished gym workout is logged as. */
   defaultWorkoutActivityTypeId: number;
-  /** Push in the evening when the week is behind the pace for the goal. */
+  /** Push in the evening when today's goal is not reached yet. */
   reminder: boolean;
   /** When that reminder goes out, HH:MM in Amsterdam time. */
   reminderTime: string;
