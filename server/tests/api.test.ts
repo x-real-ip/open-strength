@@ -395,3 +395,21 @@ test('exercises can be reordered, for one workout or in the program; supersets m
   await call('POST', `/api/workouts/${workout.id}/finish`);
   assert.equal((await call('PUT', `/api/workouts/${workout.id}/order`, { order: [a1, a2, b1, b2] })).status, 409);
 });
+
+test('starting twice at once gives one workout; a finished one only changes through its edit screen', async () => {
+  const program = (await call('GET', '/api/programs/active')).body.program;
+  const [day, otherDay] = program.days;
+  const started = await Promise.all([1, 2, 3].map(() => call('POST', '/api/workouts', { programDayId: day.id })));
+  assert.equal(new Set(started.map((r) => r.body.workout.id)).size, 1);
+  const workout = started[0]!.body.workout;
+  const set = { programExerciseId: workout.exercises[0].programExerciseId, setIndex: 0, weight: 40, reps: 10, rir: null };
+  const url = `/api/workouts/${workout.id}/sets`;
+
+  const foreign = otherDay.exercises.find((e: any) => !workout.exercises.some((w: any) => w.programExerciseId === e.id));
+  assert.equal((await call('PUT', url, { ...set, programExerciseId: foreign.id })).status, 404, 'an exercise of another day');
+  assert.equal((await call('PUT', url, set)).status, 200);
+  assert.equal((await call('POST', `/api/workouts/${workout.id}/finish`)).status, 200);
+  assert.equal((await call('PUT', url, { ...set, weight: 100 })).status, 409);
+  assert.equal((await call('DELETE', `${url}/${set.programExerciseId}/0`)).status, 409);
+  assert.equal((await call('GET', `/api/workouts/${workout.id}`)).body.workout.exercises[0].logged[0].weight, 40);
+});

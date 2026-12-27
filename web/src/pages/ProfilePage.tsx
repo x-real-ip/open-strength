@@ -848,8 +848,12 @@ function CustomActivityForm({ type, onDone }: { type: ActivityType | null; onDon
   };
 
   const toggle = async () => {
-    await api.updateActivityType(type!.id, { isActive: !type!.isActive });
-    onDone();
+    try {
+      await api.updateActivityType(type!.id, { isActive: !type!.isActive });
+      onDone();
+    } catch (e) {
+      toast((e as Error).message);
+    }
   };
 
   return (

@@ -134,11 +134,14 @@ export default function WorkoutPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ex?.programExerciseId, activeIndex, sets.length]);
 
+  const loaded = workout !== null;
   useEffect(() => {
+    // Not before the workout is there: that would overwrite the exercise you were at with the first one.
+    if (!loaded) return;
     localStorage.setItem(posKey, String(current));
     const el = stripRef.current?.children[current] as HTMLElement | undefined;
     el?.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
-  }, [current, posKey]);
+  }, [current, posKey, loaded]);
 
   const ssLabels = useMemo(() => (workout ? supersetLabels(workout.exercises) : []), [workout]);
 
@@ -222,13 +225,22 @@ export default function WorkoutPage() {
   const removeLastSet = async () => {
     const last = sets[sets.length - 1];
     if (!last) return;
-    setLogged({ ...logged, [ex.programExerciseId]: sets.slice(0, -1) });
+    const peId = ex.programExerciseId;
+    const queued = pendingFor(workoutId).find((p) => p.programExerciseId === peId && p.setIndex === last.setIndex);
+    setLogged({ ...logged, [peId]: sets.slice(0, -1) });
     setEditing(null);
-    dropQueuedSet(workoutId, ex.programExerciseId, last.setIndex);
+    dropQueuedSet(workoutId, peId, last.setIndex);
     try {
+      await flushQueue(); // the set itself may be on its way: let it arrive before it is removed
       await api.deleteSet(workoutId, ex.programExerciseId, last.setIndex);
     } catch {
-      toast(t('The set could not be removed from the server', 'De set kon niet van de server verwijderd worden'));
+      // It is still on the server and would count when you finish, so it comes back on the screen too.
+      setLogged((l) => {
+        const list = l[peId] ?? [];
+        return list.some((s) => s.setIndex === last.setIndex) ? l : { ...l, [peId]: [...list, last].sort((a, b) => a.setIndex - b.setIndex) };
+      });
+      if (queued && !pendingFor(workoutId).some((p) => p.programExerciseId === peId && p.setIndex === last.setIndex)) void queueSet(queued);
+      toast(t('The set could not be removed. Check your connection and try again.', 'De set kon niet worden verwijderd. Controleer je verbinding en probeer het opnieuw.'));
     }
   };
 
@@ -269,8 +281,14 @@ export default function WorkoutPage() {
 
   const discard = async () => {
     if (!confirm(t('Discard this workout and all logged sets?', 'Deze training en alle gelogde sets weggooien?'))) return;
+    try {
+      await api.discardWorkout(workoutId);
+    } catch (e) {
+      toast((e as Error).message);
+      return;
+    }
+    // Only now: when discarding fails, the sets not sent yet must still be there.
     for (const p of pendingFor(workoutId)) dropQueuedSet(workoutId, p.programExerciseId, p.setIndex);
-    await api.discardWorkout(workoutId);
     updateRest(null);
     localStorage.removeItem(posKey);
     navigate('/', { replace: true });

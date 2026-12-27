@@ -40,7 +40,11 @@ export function BodyWeightSection() {
 
   const remove = async (entry: BodyWeightEntry) => {
     if (!confirm(t(`Remove ${kg(entry.weightKg)} kg of ${shortDate(entry.date)}?`, `${kg(entry.weightKg)} kg van ${shortDate(entry.date)} verwijderen?`))) return;
-    setData(await api.deleteBodyWeight(entry.id));
+    try {
+      setData(await api.deleteBodyWeight(entry.id));
+    } catch (err) {
+      toast((err as Error).message);
+    }
   };
 
   const first = entries[0];

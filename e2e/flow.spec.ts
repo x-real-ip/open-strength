@@ -124,17 +124,23 @@ for (const lang of ['en', 'nl'] as const) {
   });
 }
 
-test('the exercise library filters and opens a guide', async ({ page, request }) => {
-  const errors = collectErrors(page);
-  await request.put('/api/profile', {
-    data: { age: 35, heightCm: 180, weightKg: 80, level: 'beginner', goal: 'hypertrophy', trainingDays: 2, sessionMinutes: 45, equipment: ['barbell', 'bench', 'dumbbell'], limitations: '' },
+test.describe('exercise library', () => {
+  // Its photos come from GitHub: a local stand-in keeps the test independent of that. A service worker would fetch around it.
+  test.use({ serviceWorkers: 'block' });
+  test('the exercise library filters and opens a guide', async ({ page, request }) => {
+    const pixel = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+    await page.route('https://raw.githubusercontent.com/**', (route) => route.fulfill({ contentType: 'image/png', body: pixel }));
+    const errors = collectErrors(page);
+    await request.put('/api/profile', {
+      data: { age: 35, heightCm: 180, weightKg: 80, level: 'beginner', goal: 'hypertrophy', trainingDays: 2, sessionMinutes: 45, equipment: ['barbell', 'bench', 'dumbbell'], limitations: '' },
+    });
+    await page.goto('/exercises');
+    await page.getByRole('searchbox', { name: 'Search exercises' }).fill('bench press');
+    await page.getByRole('link', { name: /Barbell bench press/ }).first().click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Barbell bench press' })).toBeVisible();
+    await expect(page.locator('.steps li').first()).toContainText('Lie on the bench');
+    expect(errors).toEqual([]);
   });
-  await page.goto('/exercises');
-  await page.getByRole('searchbox', { name: 'Search exercises' }).fill('bench press');
-  await page.getByRole('link', { name: /Barbell bench press/ }).first().click();
-  await expect(page.getByRole('heading', { level: 1, name: 'Barbell bench press' })).toBeVisible();
-  await expect(page.locator('.steps li').first()).toContainText('Lie on the bench');
-  expect(errors).toEqual([]);
 });
 
 /** A profile and a rule-based program (30 minutes, two days, supersets on), without clicking through the setup. */

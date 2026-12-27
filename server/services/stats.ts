@@ -1,4 +1,5 @@
 import type { ExerciseHistory, ExerciseUsage, MuscleGroup, StatsResponse } from '../../shared/types.ts';
+import { localDate } from '../../shared/activityPoints.ts';
 import { all } from '../db.ts';
 import { exerciseName, getExercise } from './exercises.ts';
 import { e1rm } from './weights.ts';
@@ -154,8 +155,9 @@ export async function strengthTrend(now: Date = new Date()): Promise<StrengthTre
   return trendOf([...byExercise(await completedSets())].map(([id, rows]) => historyFromRows(id, rows).sessions), now);
 }
 
+/** The Monday (as a UTC date) of the week a moment falls in; weeks follow the Dutch calendar, like the activity points. */
 function mondayOf(date: Date): Date {
-  const d = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()));
+  const d = new Date(`${localDate(date)}T00:00:00Z`);
   const day = (d.getUTCDay() + 6) % 7;
   d.setUTCDate(d.getUTCDate() - day);
   return d;

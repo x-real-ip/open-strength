@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import type { Decision, ExerciseOutcome, Profile, Program, ProgramExercise, TodayResponse, Workout, WorkoutExercise, WorkoutSummary } from '../../shared/types.ts';
+import { getWeekRange, TIME_ZONE } from '../../shared/activityPoints.ts';
 import { all, nowIso, one, run, tx, type Queryable } from '../db.ts';
 import { encode, formatKg, langOf, pick, loc, UserError, type Localized } from '../i18n.ts';
 import { exerciseName, getExercise, localizeExercise } from './exercises.ts';
@@ -36,9 +37,10 @@ export async function getToday(profile: Profile | null): Promise<TodayResponse> 
 
   const nextDay = program?.days[program.nextDayIndex] ?? null;
 
-  const now = new Date();
-  const monday = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - ((now.getUTCDay() + 6) % 7)));
-  const thisWeek = (await one<{ n: number }>("SELECT count(*)::int AS n FROM workouts WHERE status = 'completed' AND finished_at >= $1", [monday.toISOString()]))!.n;
+  const thisWeek = (await one<{ n: number }>(
+    "SELECT count(*)::int AS n FROM workouts WHERE status = 'completed' AND (finished_at AT TIME ZONE $2)::date >= $1::date",
+    [getWeekRange().start, TIME_ZONE],
+  ))!.n;
 
   return {
     hasProfile: Boolean(profile),
@@ -71,11 +73,18 @@ export async function startWorkout(programDayId: number, profile: Profile | null
   if (!day) throw new UserError(404, 'Training day not found', 'Trainingsdag niet gevonden');
   const program = (await loadProgram(day.pid, profile))!;
   const round = Math.ceil(program.workoutNumber / Math.max(1, program.days.length));
-  const row = await one<{ id: number }>(
-    'INSERT INTO workouts (program_id, program_day_id, day_name, round, is_deload, status, started_at) VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id',
-    [day.pid, programDayId, day.name, round, nextIsDeload(program), 'in_progress', nowIso()],
-  );
-  return row!.id;
+  return tx(async (c) => {
+    // One at a time: a double tap on "Start" must not leave a second running workout behind.
+    await run("SELECT pg_advisory_xact_lock(hashtext('start_workout'))", [], c);
+    const running = await one<{ id: number }>("SELECT id FROM workouts WHERE status = 'in_progress' ORDER BY id DESC LIMIT 1", [], c);
+    if (running) return running.id;
+    const row = await one<{ id: number }>(
+      'INSERT INTO workouts (program_id, program_day_id, day_name, round, is_deload, status, started_at) VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id',
+      [day.pid, programDayId, day.name, round, nextIsDeload(program), 'in_progress', nowIso()],
+      c,
+    );
+    return row!.id;
+  });
 }
 
 /** The same slot in the program with another exercise in it. */
@@ -212,11 +221,19 @@ async function workoutStatus(workoutId: number): Promise<string> {
   return w.status;
 }
 
+/** Sets of a finished workout only change through editWorkout, which also recalculates the advice based on them. */
+async function mustBeRunning(workoutId: number): Promise<void> {
+  if ((await workoutStatus(workoutId)) === 'completed') throw new UserError(409, 'This workout is already finished', 'Deze training is al afgerond');
+}
+
 /** Idempotent per (workout, exercise, set index) so the client can safely retry. */
 export async function upsertSet(workoutId: number, input: unknown) {
   const s = setSchema.parse(input);
-  await workoutStatus(workoutId);
-  const pe = await one<{ exercise_id: string }>('SELECT exercise_id FROM program_exercises WHERE id = $1', [s.programExerciseId]);
+  await mustBeRunning(workoutId);
+  const pe = await one<{ exercise_id: string }>(
+    'SELECT pe.exercise_id FROM program_exercises pe JOIN workouts w ON w.program_day_id = pe.program_day_id WHERE pe.id = $1 AND w.id = $2',
+    [s.programExerciseId, workoutId],
+  );
   if (!pe) throw new UserError(404, 'Exercise not found', 'Oefening niet gevonden');
   await run(
     `INSERT INTO workout_sets (workout_id, program_exercise_id, exercise_id, set_index, weight, reps, rir, completed, updated_at)
@@ -229,7 +246,7 @@ export async function upsertSet(workoutId: number, input: unknown) {
 }
 
 export async function deleteSet(workoutId: number, programExerciseId: number, setIndex: number) {
-  await workoutStatus(workoutId);
+  await mustBeRunning(workoutId);
   await tx(async (c) => {
     await run('DELETE FROM workout_sets WHERE workout_id = $1 AND program_exercise_id = $2 AND set_index = $3', [workoutId, programExerciseId, setIndex], c);
     // Keep set indices contiguous (ascending order avoids unique-key clashes).

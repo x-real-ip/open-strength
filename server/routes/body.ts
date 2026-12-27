@@ -1,5 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
+import { isValidDate } from '../../shared/activityPoints.ts';
 import { langOf } from '../i18n.ts';
 import { deleteBodyWeight, listBodyWeights, logBodyWeight } from '../services/bodyWeight.ts';
 import { getProfile } from '../services/profile.ts';
@@ -11,7 +12,7 @@ export async function bodyRoutes(app: FastifyInstance) {
 
   app.post('/api/body-weights', async (req) => {
     const { weightKg, date } = z
-      .object({ weightKg: z.number().min(30).max(300), date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional() })
+      .object({ weightKg: z.number().min(30).max(300), date: z.string().refine(isValidDate, 'expected a date (YYYY-MM-DD)').optional() })
       .strict()
       .parse(req.body);
     return { entries: await logBodyWeight(Math.round(weightKg * 10) / 10, date) };

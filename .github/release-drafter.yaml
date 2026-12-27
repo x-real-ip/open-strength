@@ -1,55 +1,67 @@
 name-template: "v$RESOLVED_VERSION"
 tag-template: "v$RESOLVED_VERSION"
 
+# Each change goes in the first category it matches (as before v8), not in every one.
 categories:
   - title: "🚀 Features"
-    labels:
-      - "feature"
-      - "enhancement"
+    exclusive: true
+    semver-increment: minor
+    when:
+      labels:
+        - "feature"
+        - "enhancement"
 
   - title: "🐛 Bug Fixes"
-    labels:
-      - "fix"
-      - "bugfix"
-      - "bug"
+    exclusive: true
+    semver-increment: patch
+    when:
+      labels:
+        - "fix"
+        - "bugfix"
+        - "bug"
 
   - title: "📚 Documentation"
-    labels:
-      - "documentation"
+    exclusive: true
+    semver-increment: patch
+    when:
+      label: "documentation"
 
-  - title: "🏗 Infrastructuur"
-    labels:
-      - "infrastructure"
+  - title: "🏗 Infrastructure"
+    exclusive: true
+    semver-increment: patch
+    when:
+      label: "infrastructure"
 
   - title: "🧰 Maintenance"
-    labels:
-      - "chore"
+    exclusive: true
+    semver-increment: patch
+    when:
+      label: "chore"
+
+  # Labels that only bump the version, without a section of their own.
+  - type: "version-resolver"
+    semver-increment: major
+    when:
+      labels:
+        - "breaking"
+        - "major"
+
+  - type: "version-resolver"
+    semver-increment: minor
+    when:
+      label: "minor"
+
+  - type: "version-resolver"
+    semver-increment: patch
+    when:
+      label: "patch"
+
+  # Nothing matched: a patch release.
+  - type: "version-resolver"
+    semver-increment: patch
+
 change-template: "- $CHANGE_TITLE @$CHANGE_AUTHOR ($CHANGE_REFERENCE)"
 change-title-escapes: '\<*_&'
-
-version-resolver:
-  major:
-    labels:
-      - breaking
-      - major
-
-  minor:
-    labels:
-      - feature
-      - enhancement
-      - minor
-
-  patch:
-    labels:
-      - patch
-      - bug
-      - bugfix
-      - fix
-      - documentation
-      - infrastructure
-      - chore
-
-  default: patch
 
 template: |
   ## Changes

@@ -220,3 +220,18 @@ test('settings page: the key is stored but never returned; model, effort and bud
   const reset = await app.inject({ method: 'PUT', url: '/api/settings/ai', payload: { apiKey: null, monthlyBudgetUsd: null } });
   assert.equal(reset.json().keySource, 'env');
 });
+
+test('a key is never sent to another provider', async () => {
+  // Another provider gets neither the key typed here nor the server's: both belong to the first one.
+  await app.inject({ method: 'PUT', url: '/api/settings/ai', payload: { apiKey: 'sk-ant-new-1234' } });
+  const other = (await app.inject({ method: 'PUT', url: '/api/settings/ai', payload: { provider: 'openai', model: 'llama', baseUrl: 'http://localhost:1/v1' } })).json();
+  assert.equal(other.keySource, null);
+  assert.equal(other.keyHint, null);
+  const back = (await app.inject({ method: 'PUT', url: '/api/settings/ai', payload: { provider: 'anthropic' } })).json();
+  assert.equal(back.keySource, 'env', 'the server key is for this provider');
+  // Saving the provider that already applies changes nothing else.
+  await app.inject({ method: 'PUT', url: '/api/settings/ai', payload: { model: 'claude-haiku-5-5' } });
+  const same = (await app.inject({ method: 'PUT', url: '/api/settings/ai', payload: { provider: 'anthropic' } })).json();
+  assert.equal(same.model, 'claude-haiku-5-5');
+  await app.inject({ method: 'PUT', url: '/api/settings/ai', payload: { model: '' } });
+});
