@@ -1,17 +1,17 @@
 import { z } from 'zod';
 import type { Decision, ExerciseOutcome, Profile, Program, ProgramExercise, TodayResponse, Workout, WorkoutExercise, WorkoutSummary } from '../../shared/types.ts';
-import { all, nowIso, one, run, tx } from '../db.ts';
-import { encode, formatKg, langOf, pick, loc, UserError } from '../i18n.ts';
+import { all, nowIso, one, run, tx, type Queryable } from '../db.ts';
+import { encode, formatKg, langOf, pick, loc, UserError, type Localized } from '../i18n.ts';
 import { exerciseName, getExercise, localizeExercise } from './exercises.ts';
-import { evaluateProgression } from './progression.ts';
+import { evaluateProgression, type SetResult } from './progression.ts';
 import { syncWorkoutActivity } from './activity.ts';
 import { activeProgramId, applyOrder, lastSessionSets, loadProgram, reorderDay } from './programs.ts';
 import { detectStalls } from './stats.ts';
-import { e1rm, floorToStep } from './weights.ts';
+import { e1rm, floorToStep, incrementFor } from './weights.ts';
 
 type Row = Record<string, any>;
 
-const workoutNotFound = () => new UserError(404, 'Workout not found', 'Training niet gevonden');
+export const workoutNotFound = () => new UserError(404, 'Workout not found', 'Training niet gevonden');
 
 export function deloadPrescription(sets: number, weight: number, increment: number) {
   return { sets: Math.max(1, Math.round(sets * 0.6)), weight: increment > 0 ? floorToStep(weight * 0.9, increment) : weight };
@@ -78,6 +78,26 @@ export async function startWorkout(programDayId: number, profile: Profile | null
   return row!.id;
 }
 
+/** The same slot in the program with another exercise in it. */
+function asExercise(slot: ProgramExercise, exerciseId: string, profile: Profile | null): ProgramExercise {
+  const known = getExercise(exerciseId);
+  if (!known) return { ...slot, exerciseId, name: exerciseId };
+  const { name, primary, loadType, weightNote } = localizeExercise(known, langOf(profile));
+  return { ...slot, exerciseId, name, primary, loadType, weightNote, notes: '', increment: profile ? incrementFor(loadType, profile.increments) : 0 };
+}
+
+/** What the program prescribed for an exercise at the time of a finished workout in which it was not done. */
+async function prescribedThen(programId: number, workoutId: number, pe: ProgramExercise): Promise<number | null> {
+  const row = await one<{ weight: number }>(
+    `SELECT CASE WHEN w.id < $2 THEN o.next_weight ELSE o.from_weight END AS weight
+     FROM workout_outcomes o JOIN workouts w ON w.id = o.workout_id JOIN program_exercises x ON x.id = o.program_exercise_id
+     WHERE w.program_id = $1 AND w.id <> $2 AND w.status = 'completed' AND NOT w.is_deload AND o.exercise_id = $3 AND x.rep_min = $4 AND x.rep_max = $5
+     ORDER BY w.id < $2 DESC, abs(w.id - $2) LIMIT 1`,
+    [programId, workoutId, pe.exerciseId, pe.repMin, pe.repMax],
+  );
+  return row?.weight ?? null;
+}
+
 /** The workout's own order when it has one that still fits the day, otherwise the program's. */
 function ordered(exercises: ProgramExercise[], order: number[] | null): ProgramExercise[] {
   if (!order) return exercises;
@@ -109,7 +129,10 @@ export async function getWorkout(id: number, profile: Profile | null): Promise<W
   const isDeload: boolean = w.is_deload;
 
   const exercises: WorkoutExercise[] = [];
-  for (const pe of ordered(day?.exercises ?? [], w.exercise_order)) {
+  for (const planned of ordered(day?.exercises ?? [], w.exercise_order)) {
+    // A finished workout keeps the exercise that was done, also when it was swapped in the program since.
+    const doneId = w.status === 'completed' ? (logged.find((s) => s.program_exercise_id === planned.id) ?? outcomes.get(planned.id))?.exercise_id : undefined;
+    const pe = doneId && doneId !== planned.exerciseId ? asExercise(planned, doneId, profile) : planned;
     const prev = await lastSessionSets(pe.exerciseId, id);
     let sets = pe.sets;
     let targetWeight = pe.target?.weight ?? 0;
@@ -118,8 +141,10 @@ export async function getWorkout(id: number, profile: Profile | null): Promise<W
     let reason = pe.target?.reason ?? '';
 
     const outcome = outcomes.get(pe.id);
+    if (w.status === 'completed' && !outcome) targetWeight = (await prescribedThen(w.program_id, id, pe)) ?? targetWeight;
     if (w.status === 'completed' && outcome) {
       targetWeight = outcome.from_weight;
+      if (isDeload) sets = deloadPrescription(pe.sets, 0, pe.increment).sets;
     } else if (isDeload) {
       const d = deloadPrescription(pe.sets, targetWeight, pe.increment);
       sets = d.sets;
@@ -168,13 +193,17 @@ export async function getWorkout(id: number, profile: Profile | null): Promise<W
   };
 }
 
-export const setSchema = z.object({
-  programExerciseId: z.number().int(),
-  setIndex: z.number().int().min(0).max(20),
+export const setFields = {
   weight: z.number().min(0).max(1000),
   reps: z.number().int().min(0).max(100),
   rir: z.number().int().min(0).max(10).nullable().default(null),
   completed: z.boolean().default(true),
+};
+
+export const setSchema = z.object({
+  programExerciseId: z.number().int(),
+  setIndex: z.number().int().min(0).max(20),
+  ...setFields,
 });
 
 async function workoutStatus(workoutId: number): Promise<string> {
@@ -230,6 +259,48 @@ async function recordsBefore(exerciseId: string, workoutId: number) {
   ))!;
 }
 
+type EvaluatedExercise = Pick<WorkoutExercise, 'programExerciseId' | 'exerciseId' | 'targetWeight' | 'sets' | 'repMin' | 'repMax' | 'increment'>;
+interface SessionResult {
+  decision: Decision;
+  nextWeight: number;
+  repTargets: number[];
+  reason: Localized;
+}
+
+/** The advice after one exercise's completed sets in a workout. A deload keeps the current target. */
+export async function evaluateSession(workout: { id: number; isDeload: boolean }, ex: EvaluatedExercise, session: SetResult[], c: Queryable): Promise<SessionResult> {
+  if (workout.isDeload) {
+    const t = await one('SELECT weight, rep_targets FROM exercise_targets WHERE program_exercise_id = $1', [ex.programExerciseId], c);
+    return {
+      decision: 'deload',
+      nextWeight: t?.weight ?? ex.targetWeight,
+      repTargets: t?.rep_targets ?? [],
+      reason: loc('Deload workout logged. After the deload you go back to your normal working weight.', 'Deloadtraining gelogd. Na de deload ga je terug naar je normale werkgewicht.'),
+    };
+  }
+  const prev = await lastSessionSets(ex.exerciseId, workout.id, c);
+  return evaluateProgression({
+    repMin: ex.repMin,
+    repMax: ex.repMax,
+    sets: ex.sets,
+    increment: ex.increment,
+    prescribedWeight: ex.targetWeight,
+    session,
+    previous: prev?.sets ?? null,
+  });
+}
+
+export async function saveOutcome(workoutId: number, ex: EvaluatedExercise, result: SessionResult, c: Queryable): Promise<void> {
+  await run(
+    `INSERT INTO workout_outcomes (workout_id, program_exercise_id, exercise_id, decision, from_weight, next_weight, rep_targets, reason)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+     ON CONFLICT (workout_id, program_exercise_id) DO UPDATE SET decision = excluded.decision, from_weight = excluded.from_weight,
+       next_weight = excluded.next_weight, rep_targets = excluded.rep_targets, reason = excluded.reason`,
+    [workoutId, ex.programExerciseId, ex.exerciseId, result.decision, ex.targetWeight, result.nextWeight, JSON.stringify(result.repTargets), encode(result.reason)],
+    c,
+  );
+}
+
 export async function finishWorkout(id: number, profile: Profile | null): Promise<WorkoutSummary> {
   if ((await workoutStatus(id)) === 'completed') return getSummary(id, profile);
   const workout = await getWorkout(id, profile);
@@ -243,37 +314,9 @@ export async function finishWorkout(id: number, profile: Profile | null): Promis
     for (const ex of workout.exercises) {
       const done = ex.logged.filter((s) => s.completed).map((s) => ({ weight: s.weight, reps: s.reps, rir: s.rir, index: s.setIndex }));
       if (done.length === 0) continue;
-      const saveOutcome = (decision: string, next: number, reps: unknown, reason: string) =>
-        run(
-          `INSERT INTO workout_outcomes (workout_id, program_exercise_id, exercise_id, decision, from_weight, next_weight, rep_targets, reason)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-           ON CONFLICT (workout_id, program_exercise_id) DO UPDATE SET decision = excluded.decision, from_weight = excluded.from_weight,
-             next_weight = excluded.next_weight, rep_targets = excluded.rep_targets, reason = excluded.reason`,
-          [id, ex.programExerciseId, ex.exerciseId, decision, ex.targetWeight, next, JSON.stringify(reps), reason],
-          c,
-        );
-
-      if (workout.isDeload) {
-        const t = await one('SELECT weight, rep_targets FROM exercise_targets WHERE program_exercise_id = $1', [ex.programExerciseId], c);
-        await saveOutcome(
-          'deload',
-          t?.weight ?? ex.targetWeight,
-          t?.rep_targets ?? [],
-          encode(loc('Deload workout logged. After the deload you go back to your normal working weight.', 'Deloadtraining gelogd. Na de deload ga je terug naar je normale werkgewicht.')),
-        );
-        continue;
-      }
-
-      const prev = await lastSessionSets(ex.exerciseId, id, c);
-      const result = evaluateProgression({
-        repMin: ex.repMin,
-        repMax: ex.repMax,
-        sets: ex.sets,
-        increment: ex.increment,
-        prescribedWeight: ex.targetWeight,
-        session: done,
-        previous: prev?.sets ?? null,
-      });
+      const result = await evaluateSession(workout, ex, done, c);
+      await saveOutcome(id, ex, result, c);
+      if (workout.isDeload) continue;
 
       // The same exercise with the same rep range on another program day shares one progression,
       // so "last time" and the target never disagree.
@@ -284,7 +327,6 @@ export async function finishWorkout(id: number, profile: Profile | null): Promis
         [result.nextWeight, JSON.stringify(result.repTargets), result.decision, encode(result.reason), id, ts, workout.programId, ex.exerciseId, ex.repMin, ex.repMax],
         c,
       );
-      await saveOutcome(result.decision, result.nextWeight, result.repTargets, encode(result.reason));
     }
     await run("UPDATE workouts SET status = 'completed', finished_at = $1 WHERE id = $2", [ts, id], c);
     // The workout also counts as activity points: one entry, linked to this workout.

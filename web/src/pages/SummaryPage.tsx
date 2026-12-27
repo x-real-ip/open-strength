@@ -98,9 +98,14 @@ export default function SummaryPage() {
       </section>
 
       <section className="section">
-        <Link to="/" className="btn primary big block">
-          {t('Done', 'Klaar')}
-        </Link>
+        <div className="stack">
+          <Link to="/" className="btn primary big block">
+            {t('Done', 'Klaar')}
+          </Link>
+          <Link to={`/workout/${s.workoutId}/edit`} className="btn block">
+            {t('Edit workout', 'Training bewerken')}
+          </Link>
+        </div>
       </section>
     </main>
   );
