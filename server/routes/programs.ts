@@ -6,7 +6,7 @@ import { getPreferences, loadPrefs, setPreference } from '../services/exercisePr
 import { getProfile } from '../services/profile.ts';
 import { generateProgram } from '../services/programGenerator.ts';
 import { explainProgram } from '../services/programExplain.ts';
-import { activeProgramId, exerciseAlternatives, getProgramExercise, loadProgram, replaceExercise, saveProgram, setTargetWeight } from '../services/programs.ts';
+import { activeProgramId, exerciseAlternatives, getProgramExercise, loadProgram, reorderDay, replaceExercise, saveProgram, setTargetWeight } from '../services/programs.ts';
 import { all } from '../db.ts';
 
 async function requireProfile() {
@@ -46,6 +46,12 @@ export async function programRoutes(app: FastifyInstance) {
     const { draft, notice } = await generateProgram(profile, { current, instructions: body.instructions, useAi: body.useAi });
     const id = await saveProgram(draft, profile);
     return { program: await loadProgram(id, profile), notice };
+  });
+
+  app.put('/api/program-days/:id/order', async (req) => {
+    const { id } = z.object({ id: z.coerce.number() }).parse(req.params);
+    const { order } = z.object({ order: z.array(z.number().int()).max(50) }).parse(req.body);
+    return { program: await loadProgram(await reorderDay(id, order), await getProfile()) };
   });
 
   app.get('/api/exercise-preferences', async () => getPreferences());

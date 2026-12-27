@@ -1,11 +1,11 @@
 import { z } from 'zod';
-import type { Decision, ExerciseOutcome, Profile, Program, TodayResponse, Workout, WorkoutExercise, WorkoutSummary } from '../../shared/types.ts';
+import type { Decision, ExerciseOutcome, Profile, Program, ProgramExercise, TodayResponse, Workout, WorkoutExercise, WorkoutSummary } from '../../shared/types.ts';
 import { all, nowIso, one, run, tx } from '../db.ts';
 import { encode, formatKg, langOf, pick, loc, UserError } from '../i18n.ts';
 import { exerciseName, getExercise, localizeExercise } from './exercises.ts';
 import { evaluateProgression } from './progression.ts';
 import { syncWorkoutActivity } from './activity.ts';
-import { activeProgramId, lastSessionSets, loadProgram } from './programs.ts';
+import { activeProgramId, applyOrder, lastSessionSets, loadProgram, reorderDay } from './programs.ts';
 import { detectStalls } from './stats.ts';
 import { e1rm, floorToStep } from './weights.ts';
 
@@ -78,6 +78,27 @@ export async function startWorkout(programDayId: number, profile: Profile | null
   return row!.id;
 }
 
+/** The workout's own order when it has one that still fits the day, otherwise the program's. */
+function ordered(exercises: ProgramExercise[], order: number[] | null): ProgramExercise[] {
+  if (!order) return exercises;
+  try {
+    return applyOrder(exercises, order);
+  } catch {
+    return exercises;
+  }
+}
+
+/** Changes the order for this workout, and with `program` also for the next times. Logged sets stay with their exercise. */
+export async function reorderWorkout(id: number, order: number[], program: boolean): Promise<void> {
+  const w = await one<{ status: string; program_day_id: number }>('SELECT status, program_day_id FROM workouts WHERE id = $1', [id]);
+  if (!w) throw workoutNotFound();
+  if (w.status !== 'in_progress') throw new UserError(409, 'This workout is already finished', 'Deze training is al afgerond');
+  const exercises = await all<{ id: number; superset: string | null }>('SELECT id, superset FROM program_exercises WHERE program_day_id = $1', [w.program_day_id]);
+  applyOrder(exercises, order);
+  if (program) await reorderDay(w.program_day_id, order);
+  await run('UPDATE workouts SET exercise_order = $1 WHERE id = $2', [JSON.stringify(order), id]);
+}
+
 export async function getWorkout(id: number, profile: Profile | null): Promise<Workout> {
   const w = await one('SELECT * FROM workouts WHERE id = $1', [id]);
   if (!w) throw workoutNotFound();
@@ -88,7 +109,7 @@ export async function getWorkout(id: number, profile: Profile | null): Promise<W
   const isDeload: boolean = w.is_deload;
 
   const exercises: WorkoutExercise[] = [];
-  for (const pe of day?.exercises ?? []) {
+  for (const pe of ordered(day?.exercises ?? [], w.exercise_order)) {
     const prev = await lastSessionSets(pe.exerciseId, id);
     let sets = pe.sets;
     let targetWeight = pe.target?.weight ?? 0;

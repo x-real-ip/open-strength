@@ -3,6 +3,7 @@ import { useNavigate, useParams } from 'react-router-dom';
 import type { LoggedSet, Workout, WorkoutExercise } from '@shared/types.ts';
 import { api, dropQueuedSet, flushQueue, pendingCount, pendingFor, queueSet } from '../api.ts';
 import { ExerciseGuide } from '../components/ExerciseGuide.tsx';
+import { ReorderSheet } from '../components/ReorderSheet.tsx';
 import { SwapSheet } from '../components/SwapSheet.tsx';
 import { IconCheck, IconClose, IconSwap } from '../components/Icons.tsx';
 import { useExercises } from '../exercises.ts';
@@ -71,6 +72,7 @@ export default function WorkoutPage() {
   const [finishing, setFinishing] = useState(false);
   const [swapOpen, setSwapOpen] = useState(false);
   const [guideOpen, setGuideOpen] = useState(false);
+  const [orderOpen, setOrderOpen] = useState(false);
   const library = useExercises();
   const stripRef = useRef<HTMLDivElement>(null);
 
@@ -255,6 +257,16 @@ export default function WorkoutPage() {
     }
   };
 
+  const reorder = async (order: number[], program: boolean) => {
+    const { workout: next } = await api.reorderWorkout(workoutId, order, program);
+    setWorkout(next);
+    setEditing(null);
+    // Stay on an exercise you are doing; otherwise go to the first one in the new order that still has sets to do.
+    const open = next.exercises.findIndex((e) => (logged[e.programExerciseId]?.length ?? 0) < e.sets);
+    const same = next.exercises.findIndex((e) => e.programExerciseId === ex.programExerciseId);
+    setCurrent(sets.length > 0 || open === -1 ? Math.max(0, same) : open);
+  };
+
   const discard = async () => {
     if (!confirm(t('Discard this workout and all logged sets?', 'Deze training en alle gelogde sets weggooien?'))) return;
     for (const p of pendingFor(workoutId)) dropQueuedSet(workoutId, p.programExerciseId, p.setIndex);
@@ -347,11 +359,16 @@ export default function WorkoutPage() {
             {ex.superset ? t(' after the round', ' na de ronde') : ''}
           </span>
         </div>
-        {library?.get(ex.exerciseId)?.steps.length ? (
-          <button className="link-btn small" style={{ marginTop: 6 }} onClick={() => setGuideOpen(true)}>
-            {t('How do you do this?', 'Hoe doe je dit?')}
+        <div className="row" style={{ gap: 16, marginTop: 6 }}>
+          {library?.get(ex.exerciseId)?.steps.length ? (
+            <button className="link-btn small" onClick={() => setGuideOpen(true)}>
+              {t('How do you do this?', 'Hoe doe je dit?')}
+            </button>
+          ) : null}
+          <button className="link-btn small" onClick={() => setOrderOpen(true)}>
+            {t('Change order', 'Volgorde wijzigen')}
           </button>
-        ) : null}
+        </div>
         {ex.superset && (
           <p className="ss-note">
             {t('Superset with', 'Superset met')}{' '}
@@ -553,6 +570,14 @@ export default function WorkoutPage() {
           <ExerciseGuide exercise={library.get(ex.exerciseId)!} />
         </Sheet>
       )}
+
+      <ReorderSheet
+        open={orderOpen}
+        onClose={() => setOrderOpen(false)}
+        items={workout.exercises.map((e) => ({ id: e.programExerciseId, name: e.name, superset: e.superset }))}
+        askProgram
+        onSave={reorder}
+      />
 
       <SwapSheet
         open={swapOpen}

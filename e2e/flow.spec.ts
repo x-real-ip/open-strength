@@ -175,3 +175,31 @@ test('a set can be skipped, and logged after all', async ({ page, request }) => 
   await expect(page.getByRole('button', { name: 'Set 1, tap to change' })).toBeVisible();
   expect(errors).toEqual([]);
 });
+
+test('exercises can be reordered during a workout, as superset blocks', async ({ page, request }) => {
+  const errors = collectErrors(page);
+  await setUpProgram(request);
+  await page.goto('/fitness');
+  await page.getByRole('button', { name: 'Start workout' }).click();
+  const tabs = page.locator('.strip button .lbl');
+  await expect(tabs.first()).toBeVisible();
+  const before = await tabs.allTextContents();
+
+  await page.getByRole('button', { name: 'Change order' }).click();
+  const sheet = page.getByRole('dialog', { name: 'Change order' });
+  await expect(sheet.locator('.reorder-row')).toHaveCount(2);
+  await sheet.getByRole('button', { name: /down$/ }).first().click();
+  await sheet.getByLabel('Also keep this order in the program').check();
+  await sheet.getByRole('button', { name: 'Save order' }).click();
+  await expect(sheet).toBeHidden();
+
+  const name = (label: string) => label.replace(/^[AB]\d /, '');
+  const expected = [before[2], before[3], before[0], before[1]].map(name);
+  await expect.poll(async () => (await tabs.allTextContents()).map(name)).toEqual(expected);
+  // Nothing was logged yet, so the workout starts with the new first exercise.
+  await expect(page.locator('.ex-head h2')).toContainText(expected[0]);
+
+  await page.goto('/program');
+  await expect(page.locator('.list-row .title').first()).toContainText(expected[0]);
+  expect(errors).toEqual([]);
+});

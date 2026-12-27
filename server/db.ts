@@ -286,6 +286,11 @@ const migrations: string[] = [
   ALTER TABLE daily_steps ADD COLUMN IF NOT EXISTS source text NOT NULL DEFAULT 'manual'
     CHECK (source IN ('manual', 'home_assistant'));
   `,
+  // 11: the order of the exercises in one workout (program exercise ids), when changed for that workout only.
+  // NULL follows the program.
+  `
+  ALTER TABLE workouts ADD COLUMN IF NOT EXISTS exercise_order jsonb;
+  `,
 ];
 
 let pool: pg.Pool | null = null;

@@ -864,6 +864,18 @@ button.list-row:active {
   font-weight: 500;
 }
 
+.reorder-row {
+  cursor: default;
+}
+
+.reorder-row .icon-btn {
+  font-size: 22px;
+}
+
+.reorder-row .icon-btn:disabled {
+  opacity: 0.25;
+}
+
 .set-active {
   border-radius: var(--r-panel);
   background: var(--deck);

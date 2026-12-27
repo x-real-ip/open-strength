@@ -10,6 +10,7 @@ import { kg, repRange, rest, supersetLabels } from '../format.ts';
 import { t } from '../i18n.ts';
 import { addStep } from '../workoutMath.ts';
 import { PreferenceButtons } from '../components/PreferenceButtons.tsx';
+import { ReorderSheet } from '../components/ReorderSheet.tsx';
 import { SwapSheet } from '../components/SwapSheet.tsx';
 
 export default function ProgramPage() {
@@ -21,6 +22,7 @@ export default function ProgramPage() {
   const [selected, setSelected] = useState<ProgramExercise | null>(null);
   const [instructions, setInstructions] = useState(params.get('instructions') ?? '');
   const [busy, setBusy] = useState<string | null>(null);
+  const [orderOpen, setOrderOpen] = useState(false);
 
   useEffect(() => {
     if (params.get('instructions')) document.getElementById('change')?.scrollIntoView({ behavior: 'smooth' });
@@ -138,6 +140,11 @@ export default function ProgramPage() {
               </button>
             ))}
           </div>
+          {day.exercises.length > 1 && (
+            <button className="link-btn small" style={{ marginTop: 10 }} onClick={() => setOrderOpen(true)}>
+              {t('Change order', 'Volgorde wijzigen')}
+            </button>
+          )}
         </section>
 
         <section className="section stack" id="change">
@@ -179,6 +186,16 @@ export default function ProgramPage() {
         </section>
         </>
       )}
+
+      <ReorderSheet
+        open={orderOpen}
+        onClose={() => setOrderOpen(false)}
+        items={day.exercises}
+        onSave={async (order) => {
+          await api.reorderDay(day.id, order);
+          await reload();
+        }}
+      />
 
       <ExerciseSheet
         exercise={selected}
