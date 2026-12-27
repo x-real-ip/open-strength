@@ -113,6 +113,8 @@ export const config = {
     nutrilogUrl: (str('NUTRILOG_URL') ?? '').replace(/\/$/, ''),
     nutrilogToken: str('NUTRILOG_TOKEN') ?? '',
     timeoutMs: num('NUTRILOG_TIMEOUT_MS', 2000),
+    // Its own token, so Home Assistant can only read the activity points (GET /api/integration/v1/activity).
+    homeAssistantToken: str('HOME_ASSISTANT_TOKEN') ?? '',
   },
   version: appVersion(),
 };

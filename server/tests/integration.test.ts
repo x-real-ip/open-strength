@@ -155,6 +155,40 @@ test('integration API: workouts by day and body weights in; nothing else to read
   assert.ok(!received.some((r) => r.url.includes('body-weights')), 'nothing is echoed back');
 });
 
+test('activity points for Home Assistant: its own read-only token, and the numbers of the week', async () => {
+  const ACTIVITY = '/api/integration/v1/activity';
+  const ha = { authorization: 'Bearer home-assistant-token' };
+  link(true);
+  config.integration.homeAssistantToken = '';
+  assert.equal((await call('GET', ACTIVITY, undefined, ha)).status, 404, 'no token configured: the route does not exist');
+  config.integration.homeAssistantToken = 'home-assistant-token';
+  assert.equal((await call('GET', ACTIVITY)).status, 401);
+  assert.equal((await call('GET', ACTIVITY, undefined, bearer)).status, 401, "Open Nutrilog's token does not work here");
+  assert.equal((await call('GET', WORKOUTS, undefined, ha)).status, 401, 'and this one works nowhere else');
+  assert.equal((await call('PUT', '/api/integration/v1/body-weights/2026-11-20', { weightKg: 70 }, ha)).status, 401);
+
+  const empty = (await call('GET', ACTIVITY, undefined, ha)).body;
+  assert.deepEqual([empty.points, empty.today.points, empty.remaining, empty.percent, empty.streak], [0, 0, 700, 0, 0]);
+
+  // 6,000 steps today is 60 points; the finished workout adds its strength points.
+  const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Amsterdam' }).format(new Date());
+  await call('PUT', `/api/steps/${day}`, { steps: 6000 });
+  await trainOnce();
+  await call('PUT', '/api/activity/settings', { weeklyPointsGoal: 50 });
+  const { summary } = (await call('GET', '/api/activity/summary')).body;
+  const a = (await call('GET', ACTIVITY, undefined, ha)).body;
+  assert.equal(a.week, summary.week);
+  assert.equal(a.points, summary.total);
+  assert.equal(a.today.date, day);
+  assert.equal(a.today.points, summary.total);
+  assert.equal(a.byGroup.steps, 60);
+  assert.ok(a.byGroup.strength > 0);
+  assert.equal(a.remaining, 0, 'never negative');
+  assert.equal(a.percent, Math.round((summary.total / 50) * 100));
+  assert.equal(a.streak, 1, 'the week in progress counts once the goal is reached');
+  assert.equal((await call('GET', `${ACTIVITY}?x=1`, undefined, ha)).status, 200);
+});
+
 test('linked: the weight comes from Open Nutrilog only; it can\'t be logged, removed or edited here, and nothing is sent', async () => {
   link(true);
   await call('PUT', '/api/profile', profile); // a first profile takes the weight you enter
