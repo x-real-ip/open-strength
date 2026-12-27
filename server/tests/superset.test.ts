@@ -15,6 +15,7 @@ const profile: Profile = {
   goal: 'hypertrophy',
   trainingDays: 2,
   sessionMinutes: 30,
+  supersets: true,
   equipment: ['barbell', 'dumbbell', 'bench', 'cable', 'machine', 'pullup_bar'],
   limitations: '',
   language: 'en',
@@ -71,7 +72,7 @@ test('30-minute full body A/B uses supersets of non-competing exercises', () => 
   assert.equal(draft.days.length, 2);
   assert.match(draft.name, /Full body A\/B/);
   assert.match(draft.rationale, /superset/i);
-  assert.equal(exercisesPerSession(30), 4);
+  assert.equal(exercisesPerSession(profile), 4);
   for (const day of draft.days) {
     assert.equal(day.exercises.length, 4);
     const groups = new Map<string, string[]>();
@@ -89,8 +90,23 @@ test('30-minute full body A/B uses supersets of non-competing exercises', () => 
   }
 });
 
-test('60-minute sessions use straight sets', () => {
+test('with supersets on, longer sessions get them too', () => {
   const draft = buildTemplateProgram({ ...profile, sessionMinutes: 60 });
+  assert.ok(draft.days.every((d) => d.exercises.some((e) => e.superset)));
+});
+
+test('AI supersets are dropped when the setting is off', () => {
+  const exercise = (exerciseId: string) => ({ exerciseId, sets: 3, repMin: 8, repMax: 12, restSeconds: 90, superset: 'A' });
+  const day = { name: 'Day', exercises: [exercise('back_squat'), exercise('barbell_bench_press')] };
+  const raw = { name: 'X', rounds: 6, days: [day, day] };
+  assert.deepEqual(labels(sanitizeAiProgram(raw, profile).days[0].exercises), ['A', 'A']);
+  assert.deepEqual(labels(sanitizeAiProgram(raw, { ...profile, supersets: false }).days[0].exercises), [null, null]);
+});
+
+test('supersets off: straight sets, and fewer exercises so the session still fits', () => {
+  const draft = buildTemplateProgram({ ...profile, supersets: false });
+  assert.equal(draft.days[0].exercises.length, 3);
+  assert.doesNotMatch(draft.rationale, /superset/i);
   assert.ok(draft.days.every((d) => d.exercises.every((e) => !e.superset)));
 });
 

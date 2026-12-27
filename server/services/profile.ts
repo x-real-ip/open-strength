@@ -14,6 +14,7 @@ const fields = z.object({
   goal: z.enum(['hypertrophy', 'strength', 'conditioning', 'fat_loss']),
   trainingDays: z.number().int().min(1).max(6),
   sessionMinutes: z.number().int().min(20).max(180),
+  supersets: z.boolean(),
   equipment: z
     .array(z.enum(['barbell', 'dumbbell', 'machine', 'cable', 'kettlebell', 'pullup_bar', 'bench', 'bands', 'bodyweight']))
     .default([]),
@@ -24,13 +25,16 @@ const fields = z.object({
   language: z.enum(['en', 'nl']).default('en'),
 });
 
-/** Profiles saved before 1.8 call the number of training days `daysPerWeek`. */
+/**
+ * Older profiles: before 1.8 the number of training days was called `daysPerWeek`, and before the superset setting
+ * the session length decided (45 minutes or less meant supersets). Both read as what they meant then.
+ */
 export const profileSchema = z.preprocess((input) => {
-  if (input && typeof input === 'object' && !('trainingDays' in input) && 'daysPerWeek' in input) {
-    const { daysPerWeek, ...rest } = input as Record<string, unknown>;
-    return { ...rest, trainingDays: daysPerWeek };
-  }
-  return input;
+  if (!input || typeof input !== 'object') return input;
+  const { daysPerWeek, ...p } = input as Record<string, unknown>;
+  if (!('trainingDays' in p) && daysPerWeek !== undefined) p.trainingDays = daysPerWeek;
+  if (p.supersets === undefined) p.supersets = Number(p.sessionMinutes) <= 45;
+  return p;
 }, fields);
 
 export async function getProfile(): Promise<Profile | null> {

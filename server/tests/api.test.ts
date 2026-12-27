@@ -238,6 +238,44 @@ test('30-minute sessions get superset pairs that reach the workout screen', asyn
   assert.equal((await call('DELETE', `/api/workouts/${workout.id}`)).status, 200);
 });
 
+test('the superset setting: read from the session length in older profiles, applied to the current program when changed', async () => {
+  const current = (await call('GET', '/api/profile')).body.profile;
+  assert.equal(current.supersets, true, 'a 30-minute profile without the setting had supersets');
+  const before = (await call('GET', '/api/programs/active')).body.program;
+  const workoutType = async () => {
+    const id = (await call('GET', '/api/activity/settings')).body.defaultWorkoutActivityTypeId;
+    return (await call('GET', '/api/activity-types')).body.types.find((ty: any) => ty.id === id).compendiumCode;
+  };
+  assert.equal(await workoutType(), '02055');
+
+  assert.equal((await call('PUT', '/api/profile', { ...current, supersets: false })).status, 200);
+  const off = (await call('GET', '/api/programs/active')).body.program;
+  assert.equal(off.id, before.id, 'the same program');
+  for (const [i, d] of off.days.entries()) {
+    assert.ok(d.exercises.every((e: any) => e.superset === null));
+    assert.deepEqual(
+      d.exercises.map((e: any) => [e.id, e.sets, e.target.weight]),
+      before.days[i].exercises.map((e: any) => [e.id, e.sets, e.target.weight]),
+      'exercises, sets and weights stay',
+    );
+    assert.ok(d.exercises.some((e: any) => e.restSeconds === 120), 'compound lifts get their normal rest back');
+  }
+  assert.equal(await workoutType(), '02054', 'a workout counts as straight sets');
+
+  assert.equal((await call('PUT', '/api/profile', { ...current, supersets: true })).status, 200);
+  const on = (await call('GET', '/api/programs/active')).body.program;
+  for (const d of on.days) assert.deepEqual(d.exercises.map((e: any) => e.superset), ['A', 'A', 'B', 'B']);
+  assert.equal(await workoutType(), '02055');
+
+  // An activity picked by hand is never overwritten.
+  const types = (await call('GET', '/api/activity-types')).body.types;
+  await call('PUT', '/api/activity/settings', { defaultWorkoutActivityTypeId: types.find((ty: any) => ty.compendiumCode === '02050').id });
+  await call('PUT', '/api/profile', { ...current, supersets: false });
+  assert.equal(await workoutType(), '02050');
+  await call('PUT', '/api/profile', { ...current, supersets: true });
+  await call('PUT', '/api/activity/settings', { defaultWorkoutActivityTypeId: types.find((ty: any) => ty.compendiumCode === '02055').id });
+});
+
 test('the active program explains how it was built and which day is next', async () => {
   const res = await call('GET', '/api/programs/active');
   assert.equal(res.status, 200);

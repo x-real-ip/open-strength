@@ -4,7 +4,7 @@
 import type { Goal, MovementPattern, Profile, Program, ProgramExplanation } from '../../shared/types.ts';
 import { formatKg, langOf } from '../i18n.ts';
 import { getExercise } from './exercises.ts';
-import { exercisesPerSession, scheme, supersetRest, useSupersets } from './programTemplates.ts';
+import { exercisesPerSession, scheme, supersetRest } from './programTemplates.ts';
 
 const GOAL: Record<'en' | 'nl', Record<Goal, string>> = {
   en: { hypertrophy: 'muscle growth', strength: 'strength', conditioning: 'conditioning', fat_loss: 'fat loss while keeping muscle' },
@@ -113,7 +113,7 @@ export function explainProgram(program: Program, profile: Profile | null): Progr
   });
 
   if (profile) {
-    const perSession = exercisesPerSession(profile.sessionMinutes);
+    const perSession = exercisesPerSession(profile);
     out.push({
       title: T('Exercises per session', 'Oefeningen per training'),
       text: [
@@ -121,12 +121,17 @@ export function explainProgram(program: Program, profile: Profile | null): Progr
           `You have ${profile.sessionMinutes} minutes per session; about ${perSession} exercises fit in that.`,
           `Je hebt ${profile.sessionMinutes} minuten per training; daar passen ongeveer ${perSession} oefeningen in.`,
         ) +
-          (useSupersets(profile.sessionMinutes)
+          (hasSupersets
             ? T(
-                ' Because sessions are short, exercises that do not get in each other’s way are paired into supersets (push with pull, legs with upper body): one set of each, then rest.',
-                ' Omdat de trainingen kort zijn, worden oefeningen die elkaar niet in de weg zitten gekoppeld tot supersets (duwen met trekken, benen met bovenlichaam): één set van elk, dan rust.',
+                ' Exercises that do not get in each other’s way are paired into supersets (push with pull, legs with upper body): one set of each, then rest. That fits more work into the same time; you can turn it off in your profile.',
+                ' Oefeningen die elkaar niet in de weg zitten zijn gekoppeld tot supersets (duwen met trekken, benen met bovenlichaam): één set van elk, dan rust. Zo past er meer werk in dezelfde tijd; je kunt het uitzetten in je profiel.',
               )
-            : ''),
+            : profile.supersets
+              ? ''
+              : T(
+                  ' Supersets are off in your profile, so you finish all sets of an exercise before the next one.',
+                  ' Supersets staan uit in je profiel, dus je maakt alle sets van een oefening af voordat je aan de volgende begint.',
+                )),
         ...(program.source === 'template'
           ? [
               T(

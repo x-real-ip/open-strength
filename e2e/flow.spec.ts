@@ -1,5 +1,5 @@
 // The main flow in both languages: set up a profile, get a program, do a workout, log activity, use the menus.
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
 
 /** Fail the test on any error the page logs or throws. */
 function collectErrors(page: Page): string[] {
@@ -128,5 +128,31 @@ test('the exercise library filters and opens a guide', async ({ page, request })
   await page.getByRole('link', { name: /Barbell bench press/ }).first().click();
   await expect(page.getByRole('heading', { level: 1, name: 'Barbell bench press' })).toBeVisible();
   await expect(page.locator('.steps li').first()).toContainText('Lie on the bench');
+  expect(errors).toEqual([]);
+});
+
+/** A profile and a rule-based program (30 minutes, two days, supersets on), without clicking through the setup. */
+async function setUpProgram(request: APIRequestContext) {
+  await request.put('/api/profile', {
+    data: { age: 35, heightCm: 180, weightKg: 80, level: 'beginner', goal: 'hypertrophy', trainingDays: 2, sessionMinutes: 30, supersets: true, equipment: ['barbell', 'bench', 'dumbbell', 'cable', 'machine'], limitations: '' },
+  });
+  await request.post('/api/programs/generate', { data: {} });
+}
+
+test('turning supersets off splits them in the current program', async ({ page, request }) => {
+  const errors = collectErrors(page);
+  await setUpProgram(request);
+  await page.goto('/program');
+  await expect(page.locator('.list-row .ss').first()).toHaveText('A1');
+
+  await page.goto('/profile');
+  await page.getByRole('group', { name: 'Supersets' }).getByRole('button', { name: 'Off' }).click();
+  await expect(page.getByText('Saving splits the supersets in your current program')).toBeVisible();
+  await page.getByRole('button', { name: 'Save profile' }).click();
+  await expect(page.getByText('Profile saved')).toBeVisible();
+
+  await page.goto('/program');
+  await expect(page.locator('.list-row')).toHaveCount(4);
+  await expect(page.locator('.list-row .ss')).toHaveCount(0);
   expect(errors).toEqual([]);
 });

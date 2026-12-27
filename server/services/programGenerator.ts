@@ -6,7 +6,7 @@ import { AiError, complete, extractJson, type ChatMessage } from './ai.ts';
 import { alternativesFor, availableExercises, getExercise, isAvailable, NO_PREFS, type Prefs } from './exercises.ts';
 import { loadPrefs } from './exercisePrefs.ts';
 import { normalizeSupersets, type ProgramDraft } from './programs.ts';
-import { buildTemplateProgram, exercisesPerSession, useSupersets } from './programTemplates.ts';
+import { buildTemplateProgram, exercisesPerSession } from './programTemplates.ts';
 import { detectStalls, historyDigest } from './stats.ts';
 import { nutritionFacts, nutritionPhase } from './nutrilog.ts';
 
@@ -90,7 +90,7 @@ PROFILE
 - Training level: ${profile.level}
 - Goal: ${GOAL_TEXT[profile.goal]}
 - Different training days in the rotation: ${profile.trainingDays}. The person trains as often as their week allows (it varies, typically 1–4 times a week); the next workout is always the next day in the rotation, so nothing may depend on weekdays or a fixed weekly frequency.
-- Time per session: ${profile.sessionMinutes} minutes (roughly ${exercisesPerSession(profile.sessionMinutes)} exercises)
+- Time per session: ${profile.sessionMinutes} minutes (roughly ${exercisesPerSession(profile)} exercises)
 - Limitations / points of attention: ${profile.limitations || 'none'}
 
 ALLOWED EXERCISES (use only these ids; equipment is already filtered to what is available).
@@ -122,9 +122,9 @@ RULES
 - Volume per round (one pass through all days): roughly 6–12 hard sets per major muscle group for hypertrophy, fewer and heavier for strength; beginners start at the low end.
 - Fit each session in the available time (count about 2–3 minutes per set including rest; about 1.5 minutes per set inside a superset).
 ${
-  useSupersets(profile.sessionMinutes)
-    ? `- Sessions are short, so pair exercises into supersets: give two exercises that do not compete for the same muscles (push with pull, or lower body with upper body) the same "superset" letter ("A", "B", …) and list them directly after each other. Each set of the first is followed by a set of the second, then rest. restSeconds on superset exercises is the rest after the round (60–120). A typical ${profile.sessionMinutes}-minute full-body day is 2–3 supersets.`
-    : '- "superset": use null unless the user asks for supersets; then give two neighbouring, non-competing exercises the same letter.'
+  profile.supersets
+    ? `- The person wants supersets, so pair exercises into supersets: give two exercises that do not compete for the same muscles (push with pull, or lower body with upper body) the same "superset" letter ("A", "B", …) and list them directly after each other. Each set of the first is followed by a set of the second, then rest. restSeconds on superset exercises is the rest after the round (60–120). A typical 30-minute full-body day is 2 supersets, a 45-minute one 3.`
+    : '- The person turned supersets off: "superset" is always null, and every exercise is done as straight sets.'
 }
 - Use rep ranges with at least 2 reps between repMin and repMax so double progression works (e.g. 8–12, 4–6, 10–15).
 - restSeconds: 120–240 for heavy compounds, 60–120 for accessories.
@@ -163,7 +163,7 @@ export function sanitizeAiProgram(raw: unknown, profile: Profile, prefs: Prefs =
       let repMax = Math.max(e.repMin, e.repMax);
       if (repMax - repMin < 2) repMax = Math.min(30, repMin + 2);
       return [
-        { exerciseId: def.id, sets: e.sets, repMin, repMax, restSeconds: e.restSeconds, startWeight: e.startWeight, notes: (e.notes ?? '').slice(0, 200), superset: e.superset ?? null },
+        { exerciseId: def.id, sets: e.sets, repMin, repMax, restSeconds: e.restSeconds, startWeight: e.startWeight, notes: (e.notes ?? '').slice(0, 200), superset: profile.supersets ? (e.superset ?? null) : null },
       ];
     });
     if (exercises.length === 0) throw new AiError(`Day "${d.name}" has no usable exercises`);

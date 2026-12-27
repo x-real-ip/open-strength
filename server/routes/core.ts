@@ -10,7 +10,9 @@ import { databaseReady } from '../db.ts';
 import { libraryFor } from '../services/exercises.ts';
 import { noteProfileWeight, profileWeightFor } from '../services/bodyWeight.ts';
 import { linked as nutrilogLinked } from '../services/nutrilog.ts';
+import { matchWorkoutTypeToSupersets } from '../services/activity.ts';
 import { getProfile, saveProfile } from '../services/profile.ts';
+import { activeProgramId, applySupersetSetting } from '../services/programs.ts';
 
 export async function coreRoutes(app: FastifyInstance) {
   // Kubernetes readiness and liveness probe. Outside /api so it never needs auth.
@@ -80,6 +82,13 @@ export async function coreRoutes(app: FastifyInstance) {
     const before = await getProfile();
     const profile = await saveProfile(profileWeightFor(before, req.body));
     await noteProfileWeight(before, profile);
+    // Only when the setting itself is sent: older clients leave it out and it then follows the session length.
+    const explicit = typeof (req.body as { supersets?: unknown } | null)?.supersets === 'boolean';
+    if (explicit && profile.supersets !== before?.supersets) {
+      const programId = await activeProgramId();
+      if (programId) await applySupersetSetting(programId, profile);
+      await matchWorkoutTypeToSupersets(profile.supersets);
+    }
     return { profile };
   });
 }
