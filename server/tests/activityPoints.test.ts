@@ -8,6 +8,7 @@ import {
   getWeekRange,
   isoWeekOf,
   isValidIsoWeek,
+  addDays,
   behindPace,
   goalStreak,
   localTime,
@@ -16,6 +17,7 @@ import {
   localDate,
   pointsGroupOf,
   summarizeWeek,
+  todayPointsGoal,
   workoutDurationMinutes,
 } from '../../shared/activityPoints.ts';
 
@@ -121,6 +123,22 @@ test('behind the pace: fewer points than an even share of the goal so far', () =
   assert.equal(behindPace(300, 700, 3), false);
   assert.equal(behindPace(699, 700, 7), true);
   assert.equal(behindPace(0, 700, 1), true);
+});
+
+test("today's goal: what is left of the week over the days left, fixed for the day", () => {
+  const days = getWeekRange('2026-W52');
+  const week = (totals: number[]) => totals.map((total, i) => ({ date: addDays(days.start, i), total }));
+  assert.equal(todayPointsGoal(700, week([0, 0, 0, 0, 0, 0, 0]), '2026-12-21'), 100, 'Monday, nothing yet: 700 / 7');
+  assert.equal(todayPointsGoal(700, week([150, 50, 0, 0, 0, 0, 0]), '2026-12-23'), 100, 'Wednesday: (700 - 200) / 5');
+  assert.equal(todayPointsGoal(700, week([150, 50, 0, 0, 0, 0, 0]), '2026-12-22'), 92, 'Tuesday: (700 - 150) / 6, rounded up');
+  assert.equal(
+    todayPointsGoal(700, week([150, 50, 300, 0, 0, 0, 0]), '2026-12-23'),
+    todayPointsGoal(700, week([150, 50, 0, 0, 0, 0, 0]), '2026-12-23'),
+    "logging today does not move today's goal",
+  );
+  assert.equal(todayPointsGoal(700, week([400, 400, 0, 0, 0, 0, 0]), '2026-12-23'), 0, 'weekly goal already reached');
+  assert.equal(todayPointsGoal(700, week([100, 100, 100, 100, 100, 100, 0]), '2026-12-27'), 100, 'Sunday: the rest of the week');
+  assert.equal(todayPointsGoal(700, week([0, 0, 0, 0, 0, 0, 0]), '2026-12-28'), 0, 'today outside the week');
 });
 
 test('streak: weeks in a row with the goal reached; the week in progress only adds', () => {

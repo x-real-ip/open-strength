@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import type { ActivityShortcut, ActivityType, TodayResponse } from '@shared/types.ts';
-import { calculateActivityPoints, localDate, pointsGroupOf } from '@shared/activityPoints.ts';
+import { calculateActivityPoints, localDate, pointsGroupOf, todayPointsGoal } from '@shared/activityPoints.ts';
 import { api, logActivity } from '../api.ts';
 import { useInfo } from '../App.tsx';
 import { dayLabel, GROUP_COLOR, points, stepsLabel, withPending, type ShownEntry } from '../activity.ts';
@@ -54,10 +54,10 @@ export default function TodayPage() {
   const [{ summary: server }, { types }] = data;
   const summary = withPending(server, types);
   const left = Math.max(0, summary.goal - summary.total);
-  // Days left in the week, today included.
-  const daysLeft = summary.days.filter((d) => d.date >= today).length;
-  const perDay = daysLeft > 0 ? Math.ceil(left / daysLeft) : left;
   const day = summary.days.find((d) => d.date === today);
+  const todayTotal = day?.total ?? 0;
+  // What today needs to stay on track for the week; only earlier days count, so it holds for the whole day.
+  const todayGoal = todayPointsGoal(summary.goal, summary.days, today);
   const todayEntries = (summary.entries as ShownEntry[]).filter((e) => e.performedOn === today);
   const todaySteps = summary.steps.find((s) => s.date === today);
   const typeById = new Map(types.map((ty) => [ty.id, ty]));
@@ -85,7 +85,7 @@ export default function TodayPage() {
         </div>
         <div className="faint small">
           {left > 0
-            ? t(`${points(left)} to go · about ${points(perDay)} a day keeps you on track`, `Nog ${points(left)} · zo'n ${points(perDay)} per dag houdt je op schema`)
+            ? t(`${points(left)} to go this week`, `Nog ${points(left)} deze week`)
             : t('Weekly goal reached', 'Weekdoel gehaald')}
           {summary.pendingCount > 0 && (
             <span className="sync-badge"> · {t(`${summary.pendingCount} not synced`, `${summary.pendingCount} niet gesynchroniseerd`)}</span>
@@ -102,12 +102,27 @@ export default function TodayPage() {
       </section>
 
       <section className="section">
-        <div className="spread" style={{ marginBottom: 12 }}>
+        <div className="spread">
           <h2>{t('Logged today', 'Gelogd vandaag')}</h2>
-          <span className="small">
-            <b className="num today-points">{points(day?.total ?? 0)}</b> <span className="faint">{t('points', 'punten')}</span>
+          <span className="small" aria-label={todayGoal > 0 ? t(`${points(todayTotal)} of ${points(todayGoal)} points today`, `${points(todayTotal)} van ${points(todayGoal)} punten vandaag`) : undefined}>
+            <b className="num today-points">{points(todayTotal)}</b>
+            {todayGoal > 0 && <span className="faint today-goal"> / {points(todayGoal)}</span>} <span className="faint">{t('points', 'punten')}</span>
           </span>
         </div>
+        {todayGoal > 0 ? (
+          <>
+            <div className="week-strip-bar today-bar" aria-hidden="true">
+              <i className={todayTotal >= todayGoal ? 'done' : ''} style={{ width: `${Math.min(100, (todayTotal / todayGoal) * 100)}%` }} />
+            </div>
+            <p className="faint small today-note">
+              {todayTotal >= todayGoal
+                ? t("Today's goal reached", 'Dagdoel gehaald')
+                : t(`${points(todayGoal - todayTotal)} more today keeps you on track for the week`, `Nog ${points(todayGoal - todayTotal)} vandaag houdt je op schema voor de week`)}
+            </p>
+          </>
+        ) : (
+          <p className="faint small today-note">{t('Weekly goal already reached; everything today is extra', 'Weekdoel al gehaald; alles van vandaag is extra')}</p>
+        )}
         {todayEntries.length === 0 && !todaySteps ? (
           <p className="faint small">{t('Nothing logged today yet.', 'Vandaag nog niets gelogd.')}</p>
         ) : (

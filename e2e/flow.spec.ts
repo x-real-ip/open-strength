@@ -71,6 +71,8 @@ for (const lang of ['en', 'nl'] as const) {
 
     // The finished workout counts as activity: 5 min (the minimum) of a strength circuit at 5.8 MET is 8 points.
     await expect(page.locator('.today-points')).toHaveText('8');
+    // Today's goal: the weekly goal spread over the days left; everything so far was logged today.
+    await expect(page.locator('.today-goal')).toHaveText(/\/ \d+$/);
     await page.getByRole('navigation', { name: T('Main menu', 'Hoofdmenu') }).getByRole('link', { name: 'Week', exact: true }).click();
     await expect(page).toHaveURL(/\/activity$/);
     await expect(page.getByRole('heading', { level: 1, name: 'Week' })).toBeVisible();
