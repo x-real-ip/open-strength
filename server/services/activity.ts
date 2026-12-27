@@ -294,9 +294,9 @@ export async function weekHistory(count: number, now: string | Date = new Date()
 /**
  * Creates or updates the activity entry of a finished workout: one per workout (unique workout_session_id), so
  * finishing twice changes nothing. A duration changed by hand is kept. Discarding the workout removes the entry
- * (ON DELETE CASCADE).
+ * (ON DELETE CASCADE). `create: false` only updates an existing entry, for a workout that was finished before.
  */
-export async function syncWorkoutActivity(workoutId: number, db: Queryable): Promise<void> {
+export async function syncWorkoutActivity(workoutId: number, db: Queryable, { create = true } = {}): Promise<void> {
   const w = await one<{ started_at: string; finished_at: string | null }>("SELECT started_at, finished_at FROM workouts WHERE id = $1 AND status = 'completed'", [workoutId], db);
   if (!w?.finished_at) return;
   const performedOn = localDate(w.started_at);
@@ -312,6 +312,7 @@ export async function syncWorkoutActivity(workoutId: number, db: Queryable): Pro
     await run('UPDATE activity_logs SET performed_on = $2, duration_min = $3, points = $4, updated_at = $5 WHERE id = $1', [existing.id, performedOn, minutes, calculateActivityPoints(existing.met_snapshot, minutes), ts], db);
     return;
   }
+  if (!create) return;
   const { defaultWorkoutActivityTypeId } = await getActivitySettings(db);
   const type = (await getType(defaultWorkoutActivityTypeId, db))!;
   await run(

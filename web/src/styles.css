@@ -864,6 +864,47 @@ button.list-row:active {
   font-weight: 500;
 }
 
+.edit-times {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 12px;
+}
+
+.edit-set {
+  display: grid;
+  grid-template-columns: 20px repeat(3, minmax(0, 1fr)) 44px;
+  align-items: end;
+  gap: 8px;
+}
+
+.edit-set label > span {
+  display: block;
+  margin-bottom: 4px;
+  font-size: 13px;
+  color: var(--chalk-2);
+}
+
+.edit-set .set-no {
+  line-height: 48px;
+}
+
+.edit-set .input,
+.edit-set .select {
+  width: 100%;
+  padding-inline: 8px;
+  text-align: center;
+}
+
+.edit-set .icon-btn {
+  grid-column: -2;
+}
+
+.edit-set .edit-skipped {
+  grid-column: 2 / 5;
+  line-height: 48px;
+  text-align: left;
+}
+
 .reorder-row {
   cursor: default;
 }

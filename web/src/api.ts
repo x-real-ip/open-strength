@@ -72,6 +72,13 @@ async function request<T>(method: string, url: string, body?: unknown): Promise<
   return data as T;
 }
 
+/** Changes to a finished workout: listed exercises get exactly these sets. */
+export interface WorkoutEdit {
+  startedAt?: string;
+  finishedAt?: string;
+  exercises: { programExerciseId: number; sets: { weight: number; reps: number; rir: number | null; completed: boolean }[] }[];
+}
+
 export const api = {
   info: () => request<AppInfo>('GET', '/api/info'),
   login: (password: string) => request<{ ok: true }>('POST', '/api/auth/login', { password }),
@@ -99,6 +106,7 @@ export const api = {
   reorderWorkout: (id: number, order: number[], program: boolean) => request<{ workout: Workout }>('PUT', `/api/workouts/${id}/order`, { order, program }),
   deleteSet: (id: number, peId: number, setIndex: number) => request<{ ok: true }>('DELETE', `/api/workouts/${id}/sets/${peId}/${setIndex}`),
   finishWorkout: (id: number) => request<{ summary: WorkoutSummary }>('POST', `/api/workouts/${id}/finish`),
+  editWorkout: (id: number, body: WorkoutEdit) => request<{ summary: WorkoutSummary }>('PUT', `/api/workouts/${id}`, body),
   summary: (id: number) => request<{ summary: WorkoutSummary }>('GET', `/api/workouts/${id}/summary`),
   discardWorkout: (id: number) => request<{ ok: true }>('DELETE', `/api/workouts/${id}`),
   workouts: () =>

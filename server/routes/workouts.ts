@@ -1,6 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { getProfile } from '../services/profile.ts';
+import { editWorkout } from '../services/workoutEdit.ts';
 import { deleteSet, discardWorkout, finishWorkout, getSummary, getToday, getWorkout, listWorkouts, reorderWorkout, startWorkout, upsertSet } from '../services/workouts.ts';
 
 const idParam = z.object({ id: z.coerce.number() });
@@ -20,6 +21,14 @@ export async function workoutRoutes(app: FastifyInstance) {
   app.get('/api/workouts/:id', async (req) => {
     const { id } = idParam.parse(req.params);
     return { workout: await getWorkout(id, await getProfile()) };
+  });
+
+  // Change a finished workout: sets and times. The advice and targets based on it are recalculated.
+  app.put('/api/workouts/:id', async (req) => {
+    const { id } = idParam.parse(req.params);
+    const profile = await getProfile();
+    await editWorkout(id, req.body, profile);
+    return { summary: await getSummary(id, profile) };
   });
 
   app.put('/api/workouts/:id/order', async (req) => {

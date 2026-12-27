@@ -203,3 +203,29 @@ test('exercises can be reordered during a workout, as superset blocks', async ({
   await expect(page.locator('.list-row .title').first()).toContainText(expected[0]);
   expect(errors).toEqual([]);
 });
+
+test('a finished workout can be edited', async ({ page, request }) => {
+  const errors = collectErrors(page);
+  page.on('dialog', (d) => void d.accept());
+  await setUpProgram(request);
+  await page.goto('/fitness');
+  await page.getByRole('button', { name: 'Start workout' }).click();
+  await page.locator('.log-btn').click();
+  await expect(page.locator('.strip button').first()).toContainText('1/3');
+  await page.getByRole('button', { name: 'Finish' }).click();
+  await expect(page).toHaveURL(/\/summary$/);
+  await expect(page.locator('.outcome')).toHaveCount(1);
+
+  await page.getByRole('link', { name: 'Edit workout' }).click();
+  const exercises = page.locator('.edit-exercise');
+  await expect(exercises).toHaveCount(4);
+  await exercises.first().getByLabel('Set 1: reps', { exact: true }).fill('11');
+  await exercises.first().getByRole('button', { name: 'Add a set' }).click();
+  await exercises.nth(1).getByRole('button', { name: 'Add a set' }).click();
+  await page.getByRole('button', { name: 'Save changes' }).click();
+
+  await expect(page).toHaveURL(/\/summary$/);
+  await expect(page.locator('.outcome')).toHaveCount(2);
+  await expect(page.locator('.outcome').first().locator('.sets-line')).toContainText(/×11, .*×11/);
+  expect(errors).toEqual([]);
+});

@@ -7,6 +7,7 @@ import { BottomNav, ErrorState, Loading, ToastHost } from './components/ui.tsx';
 import ActivityPage from './pages/ActivityPage.tsx';
 import AiPage from './pages/AiPage.tsx';
 import CoachPage from './pages/CoachPage.tsx';
+import EditWorkoutPage from './pages/EditWorkoutPage.tsx';
 import ExerciseDetail from './pages/ExerciseDetail.tsx';
 import ExerciseGuidePage from './pages/ExerciseGuidePage.tsx';
 import ExercisesPage from './pages/ExercisesPage.tsx';
@@ -92,6 +93,7 @@ export default function App() {
         <Route path="/profile" element={<ProfilePage />} />
         <Route path="/ai" element={<AiPage />} />
         <Route path="/workout/:id" element={<WorkoutPage />} />
+        <Route path="/workout/:id/edit" element={<EditWorkoutPage />} />
         <Route path="/workout/:id/summary" element={<SummaryPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
