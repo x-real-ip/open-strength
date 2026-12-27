@@ -7,7 +7,7 @@ import { ErrorState, Loading, toast, useLoad } from '../components/ui.tsx';
 import { t } from '../i18n.ts';
 
 const prompts = () => [
-  t('How do I reach my weekly goal?', 'Hoe haal ik mijn weekdoel?'),
+  t("How do I reach today's goal?", 'Hoe haal ik mijn dagdoel?'),
   t('How was my week?', 'Hoe was mijn week?'),
   t('Analyse my progress', 'Analyseer mijn voortgang'),
   t('Which exercises are stalling and what should I change?', 'Welke oefeningen stagneren en wat moet ik veranderen?'),
@@ -104,8 +104,8 @@ export default function CoachPage() {
         <div className="panel stack" style={{ marginBottom: 16 }}>
           <p style={{ margin: 0 }}>
             {t(
-              'Ask how to reach your weekly goal, how your week went, or about your gym progress, plateaus, recovery and program. The answers are based on what you have logged.',
-              'Vraag hoe je je weekdoel haalt, hoe je week ging, of naar je voortgang in de gym, plateaus, herstel en je programma. De antwoorden zijn gebaseerd op wat je hebt gelogd.',
+              'Ask how to reach your daily goal, how your week went, or about your gym progress, plateaus, recovery and program. The answers are based on what you have logged.',
+              'Vraag hoe je je dagdoel haalt, hoe je week ging, of naar je voortgang in de gym, plateaus, herstel en je programma. De antwoorden zijn gebaseerd op wat je hebt gelogd.',
             )}
           </p>
           <p className="faint small" style={{ margin: 0 }}>

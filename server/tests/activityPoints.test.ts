@@ -9,15 +9,14 @@ import {
   isoWeekOf,
   isValidIsoWeek,
   addDays,
-  behindPace,
-  goalStreak,
+  dayGoals,
   localTime,
   minutesForPoints,
   lastWeeks,
   localDate,
   pointsGroupOf,
   summarizeWeek,
-  todayPointsGoal,
+  weekGoals,
   workoutDurationMinutes,
 } from '../../shared/activityPoints.ts';
 
@@ -118,37 +117,43 @@ test('local clock time and the minutes it takes to earn some points', () => {
   }
 });
 
-test('behind the pace: fewer points than an even share of the goal so far', () => {
-  assert.equal(behindPace(299, 700, 3), true, 'Wednesday: 300 is on pace');
-  assert.equal(behindPace(300, 700, 3), false);
-  assert.equal(behindPace(699, 700, 7), true);
-  assert.equal(behindPace(0, 700, 1), true);
+test('daily goal: a shortfall is added to the next day, a surplus is taken off', () => {
+  const days = (...totals: number[]) => totals.map((total, i) => ({ date: addDays('2026-12-21', i), total, base: 100 }));
+  const goals = (totals: number[], today = '2026-12-31', carriedIn = 0) => dayGoals(days(...totals), today, carriedIn).days.map((d) => d.goal);
+  assert.deepEqual(goals([100, 100, 100]), [100, 100, 100], 'exactly on the goal: nothing carries over');
+  assert.deepEqual(goals([60, 0, 0]), [100, 140, 240], '40 short makes 140, then nothing done makes 240');
+  assert.deepEqual(goals([130, 0]), [100, 70], '30 extra makes 70');
+  assert.deepEqual(goals([350, 0, 0, 0]), [100, 0, 0, 50], 'a big surplus covers several days, until it is used up');
+  assert.deepEqual(goals([0], '2026-12-31', 45), [145], 'carries over the week boundary');
+  assert.deepEqual(goals([50, 999, 0], '2026-12-22'), [100, 150], 'days after today have no goal yet');
+
+  const [first, second] = dayGoals(days(350, 0), '2026-12-31').days;
+  assert.deepEqual([first.carried, first.balance, first.reached], [0, -250, true]);
+  assert.deepEqual([second.carried, second.goal, second.balance, second.reached], [-250, 0, -150, true]);
+  const now = (total: number) => dayGoals(days(60, total), '2026-12-22').days[1];
+  assert.equal(now(0).goal, now(500).goal, "logging today does not move today's goal");
 });
 
-test("today's goal: what is left of the week over the days left, fixed for the day", () => {
-  const days = getWeekRange('2026-W52');
-  const week = (totals: number[]) => totals.map((total, i) => ({ date: addDays(days.start, i), total }));
-  assert.equal(todayPointsGoal(700, week([0, 0, 0, 0, 0, 0, 0]), '2026-12-21'), 100, 'Monday, nothing yet: 700 / 7');
-  assert.equal(todayPointsGoal(700, week([150, 50, 0, 0, 0, 0, 0]), '2026-12-23'), 100, 'Wednesday: (700 - 200) / 5');
-  assert.equal(todayPointsGoal(700, week([150, 50, 0, 0, 0, 0, 0]), '2026-12-22'), 92, 'Tuesday: (700 - 150) / 6, rounded up');
-  assert.equal(
-    todayPointsGoal(700, week([150, 50, 300, 0, 0, 0, 0]), '2026-12-23'),
-    todayPointsGoal(700, week([150, 50, 0, 0, 0, 0, 0]), '2026-12-23'),
-    "logging today does not move today's goal",
+test('daily goal: days before it started do not count, and a new goal counts from its own day', () => {
+  const day = (i: number, total: number, base: number | null) => ({ date: addDays('2026-12-21', i), total, base });
+  assert.deepEqual(
+    dayGoals([day(0, 0, null), day(1, 500, null), day(2, 80, 100), day(3, 0, 50)], '2026-12-31').days.map((d) => [d.date, d.goal]),
+    [['2026-12-23', 100], ['2026-12-24', 70]],
   );
-  assert.equal(todayPointsGoal(700, week([400, 400, 0, 0, 0, 0, 0]), '2026-12-23'), 0, 'weekly goal already reached');
-  assert.equal(todayPointsGoal(700, week([100, 100, 100, 100, 100, 100, 0]), '2026-12-27'), 100, 'Sunday: the rest of the week');
-  assert.equal(todayPointsGoal(700, week([0, 0, 0, 0, 0, 0, 0]), '2026-12-28'), 0, 'today outside the week');
 });
 
-test('streak: weeks in a row with the goal reached; the week in progress only adds', () => {
-  const w = (points: number) => ({ points, goal: 700 });
-  assert.equal(goalStreak([]), 0);
-  assert.equal(goalStreak([w(800), w(650), w(700), w(900)]), 2, 'counted back from the last week, up to the first miss');
-  assert.equal(goalStreak([w(800), w(699)]), 0);
-  assert.equal(goalStreak([w(800), w(900)], w(100)), 2, 'a week in progress below the goal does not break it');
-  assert.equal(goalStreak([w(800), w(900)], w(700)), 3);
-  assert.equal(goalStreak([w(500)], w(750)), 1);
+test('streak: days in a row with the goal reached; today only adds', () => {
+  const streak = (totals: number[], today: string, streakIn = 0) => dayGoals(totals.map((total, i) => ({ date: addDays('2026-12-21', i), total, base: 100 })), today, 0, streakIn).streak;
+  assert.equal(streak([], '2026-12-21'), 0);
+  assert.equal(streak([100, 100, 20], '2026-12-23', 3), 5, 'today below its goal does not break it');
+  assert.equal(streak([100, 100, 100], '2026-12-23', 3), 6);
+  assert.equal(streak([100, 20, 180], '2026-12-23', 3), 1, 'made up for the day before');
+  assert.equal(streak([100, 20, 100], '2026-12-24'), 0);
+  assert.equal(streak([300, 0, 0], '2026-12-23'), 3, 'a day covered by a surplus counts');
+});
+
+test('a summary cached on a device before the daily goal has no goals', () => {
+  assert.deepEqual(weekGoals({ days: [{ date: '2026-12-21', total: 50 }] }, '2026-12-21'), { days: [], streak: 0, carried: 0 });
 });
 
 test('a week adds up per day and per group; entries outside the week are left out', () => {

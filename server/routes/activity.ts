@@ -93,7 +93,7 @@ export async function activityRoutes(app: FastifyInstance) {
     saveActivitySettings(
       z
         .object({
-          weeklyPointsGoal: z.number().int().min(50).max(10_000),
+          dailyPointsGoal: z.number().int().min(10).max(2_000),
           defaultWorkoutActivityTypeId: z.number().int(),
           reminder: z.boolean(),
           reminderTime: z.string().regex(TIME_RE, 'expected a time (HH:MM)'),

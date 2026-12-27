@@ -20,7 +20,7 @@ await app.listen({ port: config.port, host: config.host });
 
 if (linked()) app.log.info(`Open Nutrilog: ${config.integration.nutrilogUrl}`);
 
-// Movement notifications: the evening reminder and the weekly goal (services/activityPush.ts).
+// Movement notifications: the evening reminder and the daily goal (services/activityPush.ts).
 startActivityPush((msg) => app.log.warn(msg));
 // Daily steps from Home Assistant when linked, every 15 minutes (services/homeAssistant.ts).
 startStepsSync((msg) => app.log.info(msg));

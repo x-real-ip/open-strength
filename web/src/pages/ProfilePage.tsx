@@ -186,7 +186,7 @@ export default function ProfilePage() {
         </div>
       </section>
 
-      {/* Movement first: the weekly goal works without a strength profile too. */}
+      {/* Movement first: the daily goal works without a strength profile too. */}
       <ActivitySettingsSection />
       <HomeAssistantSection />
 
@@ -521,14 +521,14 @@ function NutritionSection() {
   );
 }
 
-/** The movement notifications: an evening reminder when behind the pace, and the weekly goal. */
+/** The movement notifications: an evening reminder when today's goal is not reached, and the goal itself. */
 function ActivityNotifications({ settings, save }: { settings: ActivitySettings; save: (update: Partial<ActivitySettings>) => Promise<void> }) {
   return (
     <div className="stack" style={{ gap: 8 }}>
       <h3>{t('Notifications', 'Meldingen')}</h3>
       <label className="row small" style={{ gap: 8 }}>
         <input type="checkbox" checked={settings.reminder} onChange={(e) => void save({ reminder: e.target.checked })} />
-        <span className="grow">{t('Evening reminder when the week is behind the pace', "Herinnering 's avonds als je week achterloopt")}</span>
+        <span className="grow">{t("Evening reminder when today's goal is not reached", "Herinnering 's avonds als je dagdoel nog niet gehaald is")}</span>
         <input
           className="input compact"
           type="time"
@@ -540,7 +540,7 @@ function ActivityNotifications({ settings, save }: { settings: ActivitySettings;
       </label>
       <label className="row small" style={{ gap: 8 }}>
         <input type="checkbox" checked={settings.goalPush} onChange={(e) => void save({ goalPush: e.target.checked })} />
-        <span className="grow">{t('A notification when you reach the weekly goal', 'Een melding als je je weekdoel haalt')}</span>
+        <span className="grow">{t("A notification when you reach today's goal", 'Een melding als je je dagdoel haalt')}</span>
       </label>
       <p className="faint small" style={{ margin: 0 }}>
         {t(
@@ -582,8 +582,8 @@ function NotificationsSection() {
       <h2>{t('Notifications', 'Meldingen')}</h2>
       <p className="faint small" style={{ margin: 0 }}>
         {t(
-          'Notifications when your rest is over, as an evening reminder to move, and when you reach your weekly goal; also when the app is in the background or the screen is off. Per device.',
-          "Meldingen als je rust voorbij is, als herinnering 's avonds om te bewegen en als je je weekdoel haalt; ook als de app op de achtergrond staat of je scherm uit is. Per apparaat.",
+          'Notifications when your rest is over, as an evening reminder to move, and when you reach your daily goal; also when the app is in the background or the screen is off. Per device.',
+          "Meldingen als je rust voorbij is, als herinnering 's avonds om te bewegen en als je je dagdoel haalt; ook als de app op de achtergrond staat of je scherm uit is. Per apparaat.",
         )}
       </p>
       {support === 'supported' ? (
@@ -712,7 +712,7 @@ function AboutSection() {
   );
 }
 
-/** Weekly points goal, the activity a gym workout counts as, and the user's own activities. */
+/** Daily points goal, the activity a gym workout counts as, and the user's own activities. */
 function ActivitySettingsSection() {
   const { data, setData } = useLoad(() => Promise.all([api.activitySettings(), api.activityTypes(true)]));
   const [goal, setGoal] = useState('');
@@ -742,18 +742,18 @@ function ActivitySettingsSection() {
         onSubmit={(e) => {
           e.preventDefault();
           const n = parseInt(goal, 10);
-          if (Number.isInteger(n)) void save({ weeklyPointsGoal: n }).then(() => setGoal(''));
+          if (Number.isInteger(n)) void save({ dailyPointsGoal: n }).then(() => setGoal(''));
         }}
       >
-        <span>{t('Weekly goal (points)', 'Weekdoel (punten)')}</span>
+        <span>{t('Daily goal (points)', 'Dagdoel (punten)')}</span>
         <div className="row" style={{ gap: 8 }}>
           <input
             className="input num"
             type="number"
             inputMode="numeric"
-            min={50}
-            max={10000}
-            placeholder={String(settings.weeklyPointsGoal)}
+            min={10}
+            max={2000}
+            placeholder={String(settings.dailyPointsGoal)}
             value={goal}
             onChange={(e) => setGoal(e.target.value)}
             style={{ flex: 1 }}
@@ -764,7 +764,10 @@ function ActivitySettingsSection() {
         </div>
       </form>
       <p className="faint small" style={{ margin: 0 }}>
-        {t('700 points is about 10,000 steps a day.', '700 punten is ongeveer 10.000 stappen per dag.')}
+        {t(
+          '100 points is about 10,000 steps. What a day falls short is added to the next day; what it has extra is taken off. A new goal counts from today.',
+          '100 punten is ongeveer 10.000 stappen. Wat je op een dag tekortkomt, komt bij de volgende dag; wat je te veel hebt, gaat ervan af. Een nieuw doel geldt vanaf vandaag.',
+        )}
       </p>
 
       <label className="field">

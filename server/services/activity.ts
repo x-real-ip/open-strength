@@ -4,18 +4,21 @@ import {
   addDays,
   calculateActivityPoints,
   calculateStepPoints,
-  DEFAULT_WEEKLY_POINTS_GOAL,
+  dayGoals,
+  daysOf,
+  DEFAULT_DAILY_POINTS_GOAL,
   DEFAULT_WORKOUT_COMPENDIUM_CODE,
   STRAIGHT_SETS_COMPENDIUM_CODE,
   estimateKcal,
   getWeekRange,
-  goalStreak,
   isoWeekOf,
   lastWeeks,
   localDate,
   summarizeWeek,
+  weekGoals,
   workoutDurationMinutes,
   type ActivityCategory,
+  type DayGoal,
   type PointsGroup,
   type WeekRange,
 } from '../../shared/activityPoints.ts';
@@ -36,20 +39,33 @@ async function defaultWorkoutTypeId(db: Queryable): Promise<number> {
   return row.id;
 }
 
-export async function getActivitySettings(db: Queryable = getPool()): Promise<ActivitySettings> {
-  let stored: Partial<ActivitySettings> = {};
+/** The daily goal from a date on. A change starts on the day it is made, so the days before keep their goal. */
+interface GoalFrom {
+  from: string;
+  points: number;
+}
+
+type StoredSettings = Partial<Omit<ActivitySettings, 'dailyPointsGoal'>> & { dailyGoals?: GoalFrom[] };
+
+async function readStored(): Promise<StoredSettings> {
   try {
-    stored = JSON.parse((await getSetting(SETTINGS_KEY)) ?? '{}') ?? {};
+    return JSON.parse((await getSetting(SETTINGS_KEY)) ?? '{}') ?? {};
   } catch {
-    /* unreadable: use the defaults */
+    return {}; // unreadable: use the defaults
   }
-  const goal = Number.isInteger(stored.weeklyPointsGoal) && stored.weeklyPointsGoal! > 0 ? stored.weeklyPointsGoal! : DEFAULT_WEEKLY_POINTS_GOAL;
+}
+
+/** The daily goals, oldest first; never empty. The first one is set by migration 12. */
+const goalsOf = (stored: StoredSettings, today: string): GoalFrom[] => (stored.dailyGoals?.length ? stored.dailyGoals : [{ from: today, points: DEFAULT_DAILY_POINTS_GOAL }]);
+
+export async function getActivitySettings(db: Queryable = getPool()): Promise<ActivitySettings> {
+  const stored = await readStored();
   let typeId = stored.defaultWorkoutActivityTypeId;
   // The chosen type may have been switched off since; fall back to the default then.
   const usable = typeId ? await one('SELECT 1 FROM activity_types WHERE id = $1 AND is_active', [typeId], db) : null;
   if (!usable) typeId = await defaultWorkoutTypeId(db);
   return {
-    weeklyPointsGoal: goal,
+    dailyPointsGoal: goalsOf(stored, localDate()).at(-1)!.points,
     defaultWorkoutActivityTypeId: typeId!,
     reminder: typeof stored.reminder === 'boolean' ? stored.reminder : true,
     reminderTime: typeof stored.reminderTime === 'string' && TIME_RE.test(stored.reminderTime) ? stored.reminderTime : DEFAULT_REMINDER_TIME,
@@ -59,7 +75,11 @@ export async function getActivitySettings(db: Queryable = getPool()): Promise<Ac
 
 export async function saveActivitySettings(update: Partial<ActivitySettings>): Promise<ActivitySettings> {
   if (update.defaultWorkoutActivityTypeId !== undefined) await activeType(update.defaultWorkoutActivityTypeId);
-  const next = { ...(await getActivitySettings()), ...update };
+  const { dailyPointsGoal, ...rest } = { ...(await getActivitySettings()), ...update };
+  const today = localDate();
+  const goals = goalsOf(await readStored(), today);
+  const dailyGoals = dailyPointsGoal === goals.at(-1)!.points ? goals : [...goals.filter((g) => g.from < today), { from: today, points: dailyPointsGoal }];
+  const next: StoredSettings = { ...rest, dailyGoals };
   await run('INSERT INTO settings (key, value) VALUES ($1, $2) ON CONFLICT (key) DO UPDATE SET value = excluded.value', [SETTINGS_KEY, JSON.stringify(next)]);
   return getActivitySettings();
 }
@@ -255,38 +275,69 @@ async function listSteps(start: string, end: string): Promise<DailySteps[]> {
 
 // --- Week summary and history ---
 
-/** How far back a streak is counted. */
-const STREAK_WEEKS = 104;
+/** Points per day that has any, oldest first. */
+async function pointsPerDay(start: string, end: string): Promise<{ day: string; points: number }[]> {
+  return all<{ day: string; points: number }>(
+    `SELECT day, sum(points)::int AS points FROM (
+       SELECT performed_on AS day, points FROM activity_logs WHERE performed_on BETWEEN $1 AND $2
+       UNION ALL SELECT day, points FROM daily_steps WHERE day BETWEEN $1 AND $2
+     ) p GROUP BY day ORDER BY day`,
+    [start, end],
+  );
+}
 
-export async function weekSummary(week: string | Date = new Date()): Promise<ActivityWeekSummary> {
+/**
+ * The daily goal of a date, or null before the goal started counting: the day it was first set, or the first day
+ * with points when that is later (a new user is not behind for the days before they began).
+ */
+async function dailyGoalOn(today: string): Promise<(date: string) => number | null> {
+  const goals = goalsOf(await readStored(), today);
+  const first = await one<{ day: string | null }>(
+    'SELECT least((SELECT min(performed_on) FROM activity_logs), (SELECT min(day) FROM daily_steps)) AS day',
+  );
+  const began = first?.day && first.day < today ? first.day : today;
+  const start = goals[0].from > began ? goals[0].from : began;
+  return (date) => (date < start ? null : (goals.findLast((g) => g.from <= date) ?? goals[0]).points);
+}
+
+export async function weekSummary(week: string | Date = new Date(), now: Date = week instanceof Date ? week : new Date()): Promise<ActivityWeekSummary> {
   const range = getWeekRange(week);
-  const [entries, steps, settings, weight, before] = await Promise.all([
-    listLogs(range),
-    listSteps(range.start, range.end),
-    getActivitySettings(),
-    bodyWeightKg(),
-    weekHistory(STREAK_WEEKS, addDays(range.start, -7)),
-  ]);
-  const { total, byGroup, days } = summarizeWeek(range, entries, steps);
-  return { ...range, goal: settings.weeklyPointsGoal, total, byGroup, days, entries, steps, bodyWeightKg: weight, streakBefore: goalStreak(before) };
+  const today = localDate(now);
+  const goalOn = await dailyGoalOn(today);
+  const [entries, steps, weight, before] = await Promise.all([listLogs(range), listSteps(range.start, range.end), bodyWeightKg(), goalsBefore(range.start, goalOn, today)]);
+  return {
+    ...range,
+    ...summarizeWeek(range, entries, steps),
+    entries,
+    steps,
+    bodyWeightKg: weight,
+    goalBases: daysOf(range).map(goalOn),
+    carriedIn: before.carried,
+    streakIn: before.streak,
+  };
+}
+
+/** Where the days before a date ended: what they carry over, and the streak. Always added up from the stored points. */
+async function goalsBefore(date: string, goalOn: (date: string) => number | null, today: string) {
+  const points = new Map((await pointsPerDay('0001-01-01', addDays(date, -1))).map((r) => [r.day, r.points]));
+  const days = [];
+  for (let d = addDays(date, -1), base = goalOn(d); base !== null; d = addDays(d, -1), base = goalOn(d)) days.unshift({ date: d, total: points.get(d) ?? 0, base });
+  return dayGoals(days, today);
+}
+
+/** Today's goal with what earlier days carry over, and the streak. */
+export async function todayGoal(now: Date = new Date()): Promise<{ summary: ActivityWeekSummary; today: DayGoal; streak: number }> {
+  const summary = await weekSummary(now);
+  const { days, streak } = weekGoals(summary, localDate(now));
+  return { summary, today: days.at(-1)!, streak };
 }
 
 /** Points per week, oldest first, ending with the current week. */
 export async function weekHistory(count: number, now: string | Date = new Date()): Promise<ActivityHistoryWeek[]> {
   const weeks = lastWeeks(count, now);
-  const start = weeks[0].start;
-  const end = weeks[weeks.length - 1].end;
-  const rows = await all<{ day: string; points: number }>(
-    `SELECT day, sum(points)::int AS points FROM (
-       SELECT performed_on AS day, points FROM activity_logs WHERE performed_on BETWEEN $1 AND $2
-       UNION ALL SELECT day, points FROM daily_steps WHERE day BETWEEN $1 AND $2
-     ) p GROUP BY day`,
-    [start, end],
-  );
   const perWeek = new Map<string, number>();
-  for (const r of rows) perWeek.set(isoWeekOf(r.day), (perWeek.get(isoWeekOf(r.day)) ?? 0) + r.points);
-  const { weeklyPointsGoal } = await getActivitySettings();
-  return weeks.map((w) => ({ week: w.week, start: w.start, points: perWeek.get(w.week) ?? 0, goal: weeklyPointsGoal }));
+  for (const r of await pointsPerDay(weeks[0].start, weeks[weeks.length - 1].end)) perWeek.set(isoWeekOf(r.day), (perWeek.get(isoWeekOf(r.day)) ?? 0) + r.points);
+  return weeks.map((w) => ({ week: w.week, start: w.start, points: perWeek.get(w.week) ?? 0 }));
 }
 
 // --- Gym workouts ---
@@ -335,7 +386,7 @@ const GROUP_LABEL: Record<PointsGroup, { en: string; nl: string }> = {
 
 /** Activity points for the coach: computed here, the AI only talks about them. */
 export async function activityFacts(lang: 'en' | 'nl', now: Date = new Date()): Promise<string | null> {
-  const summary = await weekSummary(now);
+  const { summary, today, streak } = await todayGoal(now);
   const history = await weekHistory(5, now);
   const previous = history.slice(0, 4);
   if (summary.total === 0 && previous.every((w) => w.points === 0)) return null;
@@ -344,10 +395,11 @@ export async function activityFacts(lang: 'en' | 'nl', now: Date = new Date()): 
     .map((g) => `${GROUP_LABEL[g][lang]} ${summary.byGroup[g]}`)
     .join(', ');
   const weeks = previous.map((w) => `${w.week} ${w.points}`).join(', ');
-  const today = localDate(now);
-  const daysLeft = Math.max(0, (Date.parse(summary.end) - Date.parse(today)) / 86_400_000);
-  const streak = summary.streakBefore;
-  return lang === 'nl'
-    ? `Bewegingspunten (MET-minuten / 3,5; 100 punten ≈ 10.000 stappen): deze week (${summary.week}, nog ${daysLeft} dagen) ${summary.total} van het weekdoel ${summary.goal}${parts ? ` (${parts})` : ''}. Vorige 4 weken, oudste eerst: ${weeks}. Weekdoel ${streak} week/weken op rij gehaald vóór deze week.`
-    : `Activity points (MET minutes / 3.5; 100 points ≈ 10,000 steps): this week (${summary.week}, ${daysLeft} days left) ${summary.total} of the weekly goal ${summary.goal}${parts ? ` (${parts})` : ''}. Previous 4 weeks, oldest first: ${weeks}. Weekly goal reached ${streak} week(s) in a row before this week.`;
+  const { total, goal, base, carried } = today;
+  if (lang === 'nl') {
+    const carry = carried > 0 ? `, plus ${carried} tekort van eerdere dagen` : carried < 0 ? `, min ${-carried} over van eerdere dagen` : '';
+    return `Bewegingspunten (MET-minuten / 3,5; 100 punten ≈ 10.000 stappen): vandaag (${today.date}) ${total} van het dagdoel ${goal} (basis ${base}${carry}). Wat een dag tekortkomt, komt bij de volgende dag; wat er te veel is, gaat ervan af. Deze week (${summary.week}) ${summary.total} punten${parts ? ` (${parts})` : ''}. Vorige 4 weken, oudste eerst: ${weeks}. Dagdoel ${streak} dag(en) op rij gehaald.`;
+  }
+  const carry = carried > 0 ? `, plus ${carried} short from earlier days` : carried < 0 ? `, minus ${-carried} extra from earlier days` : '';
+  return `Activity points (MET minutes / 3.5; 100 points ≈ 10,000 steps): today (${today.date}) ${total} of today's goal ${goal} (daily goal ${base}${carry}). What a day falls short is added to the next day; what it has extra is taken off. This week (${summary.week}) ${summary.total} points${parts ? ` (${parts})` : ''}. Previous 4 weeks, oldest first: ${weeks}. Daily goal reached ${streak} day(s) in a row.`;
 }

@@ -2028,9 +2028,7 @@ details.why summary::-webkit-details-marker {
 
 .act-hero {
   display: grid;
-  grid-template-columns: auto 1fr;
-  align-items: center;
-  gap: 18px;
+  gap: 12px;
 }
 
 .act-left {
@@ -2042,42 +2040,6 @@ details.why summary::-webkit-details-marker {
 
 .act-groups .grow {
   flex: 1;
-}
-
-.week-ring {
-  position: relative;
-}
-
-.week-ring svg {
-  display: block;
-  width: 100%;
-  height: 100%;
-}
-
-.week-ring .track {
-  stroke: var(--deck-2);
-}
-
-.week-ring .fill {
-  stroke: var(--chalk);
-}
-
-.week-ring .fill.done {
-  stroke: var(--plate-green);
-}
-
-.week-ring-label {
-  position: absolute;
-  inset: 0;
-  display: grid;
-  place-content: center;
-  text-align: center;
-  line-height: 1.1;
-}
-
-.week-ring-label .value {
-  font-size: 32px;
-  font-weight: 600;
 }
 
 .act-points {
@@ -2197,45 +2159,33 @@ details.why summary::-webkit-details-marker {
   font-weight: 700;
 }
 
-.week-strip {
+.goal-strip {
   display: grid;
   gap: 8px;
   color: inherit;
   text-decoration: none;
 }
 
-.week-strip-total {
-  font-size: 18px;
-}
-
-.week-strip-bar {
+.goal-strip-bar {
   height: 8px;
   border-radius: 4px;
   background: var(--deck-2);
   overflow: hidden;
 }
 
-.week-strip-bar i {
+.goal-strip-bar i {
   display: block;
   height: 100%;
   border-radius: 4px;
   background: var(--chalk);
 }
 
-.week-strip-bar i.done {
+.goal-strip-bar i.done {
   background: var(--plate-green);
 }
 
 .today-points {
   font-size: 22px;
-}
-
-.today-bar {
-  margin-top: 8px;
-}
-
-.today-note {
-  margin: 6px 0 12px;
 }
 
 .gym-day {
@@ -2246,7 +2196,7 @@ details.why summary::-webkit-details-marker {
   margin-top: 4px;
 }
 
-/* ---------- Streak: weeks in a row with the goal reached ---------- */
+/* ---------- Streak: days in a row with the goal reached ---------- */
 
 .streak {
   display: flex;

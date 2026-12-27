@@ -1,51 +1,15 @@
-// The week's activity points: a ring for points against the goal, and a stacked bar per day split by group.
+// Activity points: a stacked bar per day split by group with that day's goal, the weeks before, and the streak.
 import { useState } from 'react';
 import type { ActivityDay, ActivityHistoryWeek } from '@shared/types.ts';
-import { POINTS_GROUPS } from '@shared/activityPoints.ts';
+import { POINTS_GROUPS, type DayGoal } from '@shared/activityPoints.ts';
 import { dayLabel, GROUP_COLOR, groupName, points } from '../activity.ts';
 import { locale, t } from '../i18n.ts';
 import { BarChart } from './Charts.tsx';
 
-/** Points this week against the weekly goal. The ring fills to the goal; past it, it stays full. */
-export function WeekRing({ total, goal, size = 132 }: { total: number; goal: number; size?: number }) {
-  const stroke = 12;
-  const r = (size - stroke) / 2;
-  const c = 2 * Math.PI * r;
-  const share = goal > 0 ? Math.min(1, total / goal) : 0;
-  return (
-    <div className="week-ring" style={{ width: size, height: size }}>
-      <svg
-        viewBox={`0 0 ${size} ${size}`}
-        role="img"
-        aria-label={t(`${points(total)} of ${points(goal)} points this week`, `${points(total)} van ${points(goal)} punten deze week`)}
-      >
-        <circle cx={size / 2} cy={size / 2} r={r} className="track" strokeWidth={stroke} fill="none" />
-        {share > 0 && (
-          <circle
-            cx={size / 2}
-            cy={size / 2}
-            r={r}
-            className={share >= 1 ? 'fill done' : 'fill'}
-            strokeWidth={stroke}
-            fill="none"
-            strokeLinecap="round"
-            strokeDasharray={`${c * share} ${c}`}
-            transform={`rotate(-90 ${size / 2} ${size / 2})`}
-          />
-        )}
-      </svg>
-      <div className="week-ring-label" aria-hidden="true">
-        <div className="value num">{points(total)}</div>
-        <div className="faint small">/ {points(goal)}</div>
-      </div>
-    </div>
-  );
-}
-
 const W = 320;
 
-/** One stacked column per day, Monday first; the dashed line is the daily pace towards the weekly goal. */
-export function DayBars({ days, goal, today }: { days: ActivityDay[]; goal: number; today: string }) {
+/** One stacked column per day, Monday first; the dashed mark is that day's goal, with what earlier days carried over. */
+export function DayBars({ days, goals, today }: { days: ActivityDay[]; goals: DayGoal[]; today: string }) {
   const [active, setActive] = useState<number | null>(null);
   const height = 150;
   const left = 34;
@@ -53,8 +17,8 @@ export function DayBars({ days, goal, today }: { days: ActivityDay[]; goal: numb
   const bottom = 20;
   const plotW = W - left;
   const plotH = height - top - bottom;
-  const pace = goal / 7;
-  const raw = Math.max(pace, ...days.map((d) => d.total), 1);
+  const goalOf = new Map(goals.map((g) => [g.date, g]));
+  const raw = Math.max(...goals.map((g) => g.goal), ...days.map((d) => d.total), 1);
   const pow = 10 ** Math.floor(Math.log10(raw));
   const max = Math.ceil(raw / (pow / 2)) * (pow / 2);
   const slot = plotW / days.length;
@@ -63,12 +27,13 @@ export function DayBars({ days, goal, today }: { days: ActivityDay[]; goal: numb
   const todayIndex = days.findIndex((d) => d.date === today);
   const shown = active ?? (todayIndex >= 0 ? todayIndex : days.length - 1);
   const cur = days[shown];
+  const curGoal = goalOf.get(cur?.date);
   const usedGroups = POINTS_GROUPS.filter((g) => days.some((d) => d.byGroup[g] > 0));
 
   return (
     <figure className="chart" style={{ margin: 0 }}>
       <h3>{t('Points per day', 'Punten per dag')}</h3>
-      <div className="sub">{t(`Dashed line: daily pace for the goal (${points(Math.round(pace))})`, `Stippellijn: dagtempo voor het doel (${points(Math.round(pace))})`)}</div>
+      {goals.length > 0 && <div className="sub">{t("Dashed line: that day's goal, with what earlier days carried over", 'Stippellijn: het doel van die dag, met wat er van eerdere dagen bij of af ging')}</div>}
       {usedGroups.length > 1 && (
         <div className="legend">
           {usedGroups.map((g) => (
@@ -113,6 +78,9 @@ export function DayBars({ days, goal, today }: { days: ActivityDay[]; goal: numb
                   />
                 );
               })}
+              {goalOf.has(d.date) && (
+                <line className="target" x1={left + i * slot + 2} x2={left + (i + 1) * slot - 2} y1={top + plotH - (goalOf.get(d.date)!.goal / max) * plotH} y2={top + plotH - (goalOf.get(d.date)!.goal / max) * plotH} />
+              )}
               <text className={`axis${d.date === today ? ' today' : ''}`} x={x + barW / 2} y={height - 4} textAnchor="middle">
                 {dayLabel(d.date, { weekday: 'narrow' })}
               </text>
@@ -120,12 +88,12 @@ export function DayBars({ days, goal, today }: { days: ActivityDay[]; goal: numb
             </g>
           );
         })}
-        <line className="target" x1={left} x2={W} y1={top + plotH - (pace / max) * plotH} y2={top + plotH - (pace / max) * plotH} />
       </svg>
       <div className="readout" aria-live="polite">
         {cur && (
           <>
             {dayLabel(cur.date, { weekday: 'long', day: 'numeric', month: 'short' })}: <b>{t(`${points(cur.total)} points`, `${points(cur.total)} punten`)}</b>
+            {curGoal && t(` of ${points(curGoal.goal)}`, ` van ${points(curGoal.goal)}`)}
             {POINTS_GROUPS.filter((g) => cur.byGroup[g] > 0).length > 1 &&
               ` (${POINTS_GROUPS.filter((g) => cur.byGroup[g] > 0)
                 .map((g) => `${groupName(g).toLowerCase()} ${points(cur.byGroup[g])}`)
@@ -143,6 +111,7 @@ export function DayBars({ days, goal, today }: { days: ActivityDay[]; goal: numb
                 <th key={g}>{groupName(g)}</th>
               ))}
               <th>{t('Total', 'Totaal')}</th>
+              {goals.length > 0 && <th>{t('Goal', 'Doel')}</th>}
             </tr>
           </thead>
           <tbody>
@@ -153,6 +122,7 @@ export function DayBars({ days, goal, today }: { days: ActivityDay[]; goal: numb
                   <td key={g}>{points(d.byGroup[g])}</td>
                 ))}
                 <td>{points(d.total)}</td>
+                {goals.length > 0 && <td>{goalOf.has(d.date) ? points(goalOf.get(d.date)!.goal) : '–'}</td>}
               </tr>
             ))}
           </tbody>
@@ -162,41 +132,32 @@ export function DayBars({ days, goal, today }: { days: ActivityDay[]; goal: numb
   );
 }
 
-/** Activity points per week over the last 12 weeks, with the weekly goal as a dashed line. */
+/** Activity points per week over the last 12 weeks. */
 export function ActivityHistoryChart({ weeks }: { weeks: ActivityHistoryWeek[] }) {
   if (!weeks.length) return null;
-  const goal = weeks[weeks.length - 1].goal;
-  const reached = weeks.filter((w) => w.points >= w.goal).length;
   return (
     <section className="section stack">
       <BarChart
         title={t('Activity points per week', 'Bewegingspunten per week')}
-        sub={t(`Last 12 weeks; dashed line: goal ${points(goal)} (reached ${reached}×)`, `Laatste 12 weken; stippellijn: doel ${points(goal)} (${reached}× gehaald)`)}
-        target={goal}
+        sub={t('Last 12 weeks', 'Laatste 12 weken')}
         data={weeks.map((w) => ({
           label: new Date(`${w.start}T12:00:00Z`).toLocaleDateString(locale(), { day: 'numeric', month: 'short', timeZone: 'UTC' }),
           value: w.points,
-          detail: t(`${points(w.points)} of ${points(w.goal)} points`, `${points(w.points)} van ${points(w.goal)} punten`),
+          detail: t(`${points(w.points)} points`, `${points(w.points)} punten`),
         }))}
       />
     </section>
   );
 }
 
-/** Weeks in a row with the goal reached; the week in progress adds one once its goal is reached. */
-export function Streak({ before: sent, total, goal }: { before: number | undefined; total: number; goal: number }) {
-  // A summary cached on the device before streaks existed has none.
-  const before = sent ?? 0;
-  const reached = total >= goal;
-  const n = before + (reached ? 1 : 0);
-  if (n === 0) return null;
-  const weeks = (k: number) => (k === 1 ? t('1 week', '1 week') : t(`${k} weeks`, `${k} weken`));
+/** Days in a row with the goal reached; today adds one once its goal is reached. */
+export function Streak({ days, reachedToday }: { days: number; reachedToday: boolean }) {
+  if (days === 0) return null;
+  const n = days === 1 ? t('1 day', '1 dag') : t(`${days} days`, `${days} dagen`);
   return (
     <div className="streak small">
-      <span className={`streak-dot${reached ? ' done' : ''}`} aria-hidden="true" />
-      {reached
-        ? t(`Streak: ${weeks(n)} in a row`, `Reeks: ${weeks(n)} op rij`)
-        : t(`Streak: ${weeks(before)}. Reach the goal to make it ${before + 1}.`, `Reeks: ${weeks(before)}. Haal je doel voor ${before + 1}.`)}
+      <span className={`streak-dot${reachedToday ? ' done' : ''}`} aria-hidden="true" />
+      {reachedToday ? t(`Streak: ${n} in a row`, `Reeks: ${n} op rij`) : t(`Streak: ${n}. Reach today's goal to make it ${days + 1}.`, `Reeks: ${n}. Haal je dagdoel voor ${days + 1}.`)}
     </div>
   );
 }

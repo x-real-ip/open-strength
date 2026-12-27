@@ -1,9 +1,8 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import { goalStreak, localDate } from '../../shared/activityPoints.ts';
 import { all } from '../db.ts';
 import { langOf, pick } from '../i18n.ts';
-import { weekSummary } from '../services/activity.ts';
+import { todayGoal } from '../services/activity.ts';
 import { applyBodyWeight } from '../services/bodyWeight.ts';
 import { goalClash, linkStatus, nutritionFacts, nutritionPhase, stallNote } from '../services/nutrilog.ts';
 import { getProfile } from '../services/profile.ts';
@@ -47,22 +46,25 @@ export async function integrationRoutes(app: FastifyInstance) {
     }));
   });
 
-  // This week's activity points, flat and small, for Home Assistant's REST sensors.
+  // Activity points, flat and small, for Home Assistant's REST sensors. `points` and `byGroup` are this week's; `goal`,
+  // `carried`, `remaining` and `percent` are about today's goal, and `streak` counts days.
   app.get('/api/integration/v1/activity', async () => {
-    const now = new Date();
-    const { week, start, end, goal, total, byGroup, days, streakBefore } = await weekSummary(now);
-    const today = days.find((d) => d.date === localDate(now))!;
+    const { summary, today, streak } = await todayGoal();
+    const { week, start, end, total, byGroup, days } = summary;
     return {
       week,
       start,
       end,
-      goal,
       points: total,
-      remaining: Math.max(0, goal - total),
-      percent: Math.round((total / goal) * 100),
-      streak: streakBefore + goalStreak([], { points: total, goal }),
       byGroup,
-      today: { date: today.date, points: today.total, byGroup: today.byGroup },
+      dailyGoal: today.base,
+      // Above 0: short from earlier days, added to today. Below 0: extra from earlier days, taken off.
+      carried: today.carried,
+      goal: today.goal,
+      remaining: Math.max(0, today.goal - today.total),
+      percent: today.goal > 0 ? Math.round((today.total / today.goal) * 100) : 100,
+      streak,
+      today: { date: today.date, points: today.total, byGroup: days.find((d) => d.date === today.date)!.byGroup },
     };
   });
 

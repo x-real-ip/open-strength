@@ -73,8 +73,8 @@ Working agreements for this repository (Open Strength; called Overload until the
 ## Push notifications
 
 - Movement notifications (`services/activityPush.ts`): a one-minute timer started in `index.ts` checks the evening
-  reminder and the weekly goal; what was sent is kept under settings key `activity_push`, so restarts never send twice.
-  Texts use numbers from `shared/activityPoints.ts` (`behindPace`, `minutesForPoints`).
+  reminder and the daily goal; what was sent is kept under settings key `activity_push`, so restarts never send twice.
+  Texts use numbers from `shared/activityPoints.ts` (`dayGoals`, `minutesForPoints`).
 - Rest notifications use Web Push (`services/push.ts`, `web-push`). VAPID keys are generated once and kept in the
   settings table. The pending rest push is an in-memory timer: fine for one replica; a restart only drops a pending
   rest notification. The page schedules it only while hidden (`web/src/notifications.ts`), so it never doubles the beep.
@@ -106,10 +106,14 @@ Working agreements for this repository (Open Strength; called Overload until the
 - Movement is the app's main purpose. Tabs: Today (activity dashboard; `/`), Week (`/activity`), Fitness, Coach,
   Profile. Everything about strength training sits under Fitness: `/fitness`, `/program`, `/exercises`, `/progress` keep
   their URLs and show `FitnessNav` at the top; the gym workout appears on Today as one way to earn points.
-- `points = MET × minutes / 3.5` (rounded per entry), steps `/ 100`; weekly goal 700 by default. Every calculation
-  (points, kcal, ISO weeks in Europe/Amsterdam) lives in `shared/activityPoints.ts`, with tests in
+- `points = MET × minutes / 3.5` (rounded per entry), steps `/ 100`; daily goal 100 by default. Every calculation
+  (points, kcal, the daily goal, ISO weeks in Europe/Amsterdam) lives in `shared/activityPoints.ts`, with tests in
   `server/tests/activityPoints.test.ts`. The server stores what it returns; the PWA uses it only for the preview and
   for queued entries. The UI and the AI never calculate points another way: the coach gets numbers via `activityFacts`.
+- The goal is per day, with carry-over in both directions, without a limit or weekly reset (`dayGoals`): a day's goal is
+  the daily goal plus what earlier days were short, minus what they had extra. It is never stored: it is added up from
+  the points on every read, so correcting an old day is enough. `dailyGoals` in settings key `activity` keeps each goal
+  with the date it started, so a new goal never changes earlier days. Weeks are only for overviews; they have no goal.
 - MET values come from the 2024 Adult Compendium of Physical Activities (Herrmann et al., J Sport Health Sci 2024,
   pacompendium.com), seeded by `COMPENDIUM_2024_SEED` in `server/db.ts`. Compendium types are read-only (the API
   answers 403); don't change their values or merge activities. Corrections or additions go in a new migration that
@@ -126,8 +130,8 @@ Working agreements for this repository (Open Strength; called Overload until the
   and when Today opens (throttled), and stores the last value per Amsterdam day for the last 7 days with
   `daily_steps.source = 'home_assistant'`. A total typed in (`source = 'manual'`) is never overwritten. Settings key
   `home_assistant`; the token is never returned to the browser. Don't write to Home Assistant.
-- Home Assistant reads the week's points itself from `GET /api/integration/v1/activity`, with its own read-only token
-  (`HOME_ASSISTANT_TOKEN`) that is valid for that route only. The numbers come from `weekSummary`.
+- Home Assistant reads the points and today's goal itself from `GET /api/integration/v1/activity`, with its own read-only token
+  (`HOME_ASSISTANT_TOKEN`) that is valid for that route only. The numbers come from `todayGoal`.
 
 ## Open Nutrilog (optional link)
 

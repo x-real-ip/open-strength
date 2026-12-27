@@ -76,8 +76,9 @@ for (const lang of ['en', 'nl'] as const) {
 
     // The finished workout counts as activity: 5 min (the minimum) of a strength circuit at 5.8 MET is 8 points.
     await expect(page.locator('.today-points')).toHaveText('8');
-    // Today's goal: the weekly goal spread over the days left; everything so far was logged today.
-    await expect(page.locator('.today-goal')).toHaveText(/\/ \d+$/);
+    // The daily goal, on the first day: nothing carried over yet.
+    await expect(page.locator('.today-goal')).toHaveText('/ 100');
+    await expect(page.locator('.today-status')).toHaveText(T('92 to go', 'Nog 92 te gaan'));
     await page.getByRole('navigation', { name: T('Main menu', 'Hoofdmenu') }).getByRole('link', { name: 'Week', exact: true }).click();
     await expect(page).toHaveURL(/\/activity$/);
     await expect(page.getByRole('heading', { level: 1, name: 'Week' })).toBeVisible();
@@ -98,15 +99,15 @@ for (const lang of ['en', 'nl'] as const) {
     // Steps for today: 10,000 steps are 100 points.
     await page.getByLabel(T('Step total for the day', 'Stappentotaal van de dag')).fill('10000');
     await page.getByRole('button', { name: T('Save steps', 'Stappen opslaan') }).click();
-    await expect(page.locator('.week-ring-label')).toContainText('225');
-    await expect(page.getByText(T('475 to go', 'Nog 475'))).toBeVisible();
+    await expect(page.locator('.week-total')).toHaveText('225');
+    await expect(page.getByText(T('125 comes off the next days', '125 gaat van de volgende dagen af'))).toBeVisible();
 
     // Back on Today, what you logged by hand is one tap away: another hour of cycling.
     const menu = page.getByRole('navigation', { name: T('Main menu', 'Hoofdmenu') });
     await menu.getByRole('link', { name: T('Today', 'Vandaag'), exact: true }).click();
     await page.locator('.quick-log').getByRole('button', { name: /Cycling, commute/ }).click();
     await expect(page.locator('.today-points')).toHaveText('342');
-    await expect(page.locator('.week-strip-total')).toHaveText('342');
+    await expect(page.locator('.today-status')).toContainText(T('242 comes off', '242 gaat van'));
 
     // Strength training has its own section with the workout, program, exercises and progress.
     await menu.getByRole('link', { name: 'Fitness', exact: true }).click();
