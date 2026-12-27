@@ -17,9 +17,12 @@ interface Vapid {
 /** Sends one push; replaceable in tests. Resolves with the HTTP status of the push service. */
 export type PushSender = (subscription: PushSubscription, payload: string) => Promise<number>;
 
+/** A push service that doesn't answer must not hold up the other devices. */
+const SEND_TIMEOUT_MS = 10_000;
+
 let vapid: Vapid | null = null;
 let sender: PushSender = async (subscription, payload) => {
-  const res = await webpush.sendNotification(subscription, payload, { TTL: 120, urgency: 'high' });
+  const res = await webpush.sendNotification(subscription, payload, { TTL: 120, urgency: 'high', timeout: SEND_TIMEOUT_MS });
   return res.statusCode;
 };
 
@@ -88,7 +91,7 @@ export function scheduleRest(endsAt: number, lang: Language, next?: string): boo
         title: lang === 'nl' ? 'Rust voorbij' : 'Rest is over',
         body: next ? (lang === 'nl' ? `Volgende: ${next}` : `Next: ${next}`) : lang === 'nl' ? 'Tijd voor je volgende set.' : 'Time for your next set.',
         tag: 'rest',
-      });
+      }).catch((err: Error) => console.error('Rest notification failed:', err.message));
     },
     Math.max(0, delay),
   );

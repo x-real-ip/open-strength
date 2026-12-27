@@ -63,6 +63,8 @@ export async function activityPushTick(now: Date = new Date()): Promise<SentPush
   // First run: a goal already reached today is not news, so it is not pushed.
   const state = { reminderOn: stored?.reminderOn ?? null, goalOn: stored?.goalOn !== undefined ? stored.goalOn : reached ? today : null };
   const sent: SentPush[] = [];
+  // What is about to go out is written down first: a push service that is slow or fails never means the same one twice.
+  const save = () => writeState(state);
 
   if (settings.goalPush && reached && day.goal > 0 && state.goalOn !== today) {
     state.goalOn = today;
@@ -71,6 +73,7 @@ export async function activityPushTick(now: Date = new Date()): Promise<SentPush
       lang === 'nl'
         ? `${fmt(day.total)} van ${fmt(day.goal)} punten vandaag.${streak > 1 ? ` Al ${streak} dagen op rij.` : ''}`
         : `${fmt(day.total)} of ${fmt(day.goal)} points today.${streak > 1 ? ` That's ${streak} days in a row.` : ''}`;
+    await save();
     await pushAll({ title, body, tag: 'activity-goal' });
     sent.push({ kind: 'goal', title, body });
   }
@@ -87,12 +90,13 @@ export async function activityPushTick(now: Date = new Date()): Promise<SentPush
         lang === 'nl'
           ? `Nog ${fmt(left)} punten voor je dagdoel van ${fmt(day.goal)}, bijvoorbeeld ${minutes} min ${name}. Wat je tekortkomt, komt er morgen bij.`
           : `${fmt(left)} points to go for today's goal of ${fmt(day.goal)}, for example ${minutes} min ${name}. What you fall short is added to tomorrow.`;
+      await save();
       await pushAll({ title, body, tag: 'activity-reminder' });
       sent.push({ kind: 'reminder', title, body });
     }
   }
 
-  if (!stored || stored.reminderOn !== state.reminderOn || stored.goalOn !== state.goalOn) await writeState(state);
+  if (!stored || stored.reminderOn !== state.reminderOn || stored.goalOn !== state.goalOn) await save();
   return sent;
 }
 

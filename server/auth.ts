@@ -8,6 +8,8 @@ import type { FastifyReply, FastifyRequest } from 'fastify';
 import * as oidc from 'openid-client';
 import { config } from './config.ts';
 import { ensureSetting } from './db.ts';
+import { langOf } from './i18n.ts';
+import { getProfile } from './services/profile.ts';
 
 // Cookie names keep the name from before the rename to Open Strength, so sessions stay valid.
 export const SESSION_COOKIE = 'overload_session';
@@ -150,7 +152,11 @@ export async function authHook(req: FastifyRequest, reply: FastifyReply) {
   req.user = resolveUser(req);
   if (!path.startsWith('/api/')) return;
   if (OPEN_PATHS.has(path)) return;
-  if (!req.user) return reply.code(401).send({ error: 'Je moet inloggen' });
+  if (!req.user) {
+    // Only looked up when the request is refused, so signed-in requests don't pay for it.
+    const nl = langOf(await getProfile().catch(() => null)) === 'nl';
+    return reply.code(401).send({ error: nl ? 'Je moet eerst inloggen' : 'Sign in first' });
+  }
 }
 
 // ---------- Password mode ----------
@@ -172,6 +178,7 @@ export function loginAllowed(ip: string): boolean {
   return !a || a.until < Date.now() || a.count < 5;
 }
 export function recordFailure(ip: string) {
+  for (const [key, old] of attempts) if (old.until < Date.now()) attempts.delete(key);
   const a = attempts.get(ip);
   const fresh = !a || a.until < Date.now();
   attempts.set(ip, { count: fresh ? 1 : a.count + 1, until: Date.now() + 15 * 60_000 });

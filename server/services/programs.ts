@@ -362,7 +362,7 @@ export async function exerciseAlternatives(peId: number, profile: Profile, prefs
 export async function replaceExercise(peId: number, exerciseId: string, profile: Profile) {
   const pe = await getProgramExercise(peId);
   const def = getExercise(exerciseId);
-  if (!pe || !def) throw Object.assign(new Error('Onbekende oefening'), { status: 404 });
+  if (!pe || !def) throw new UserError(404, 'Exercise not found', 'Oefening niet gevonden');
   await tx(async (c) => {
     await run('UPDATE program_exercises SET exercise_id = $1, notes = $2 WHERE id = $3', [def.id, '', peId], c);
     const t = await initialTarget(def, { exerciseId: def.id, sets: pe.sets, repMin: pe.rep_min, repMax: pe.rep_max, restSeconds: pe.rest_seconds }, profile, c);

@@ -160,23 +160,26 @@ export const api = {
 // Last good answer per activity read, so the activity screens open without a connection.
 const READ_CACHE_KEY = 'overload.activityCache';
 
-async function cached<T>(key: string, load: () => Promise<T>): Promise<T> {
-  let store: Record<string, unknown> = {};
+function readCache(): Record<string, unknown> {
   try {
-    store = JSON.parse(localStorage.getItem(READ_CACHE_KEY) ?? '{}') ?? {};
+    return JSON.parse(localStorage.getItem(READ_CACHE_KEY) ?? '{}') ?? {};
   } catch {
-    /* unreadable: start empty */
+    return {}; // unreadable: start empty
   }
+}
+
+async function cached<T>(key: string, load: () => Promise<T>): Promise<T> {
   try {
     const value = await load();
-    store[key] = value;
     try {
-      localStorage.setItem(READ_CACHE_KEY, JSON.stringify(store));
+      // Read again now: a screen loads several of these at once, and each must keep what the others stored.
+      localStorage.setItem(READ_CACHE_KEY, JSON.stringify({ ...readCache(), [key]: value }));
     } catch {
       /* full or blocked: only the offline copy is missed */
     }
     return value;
   } catch (err) {
+    const store = readCache();
     if (err instanceof ApiError && err.status === 0 && key in store) return store[key] as T;
     throw err;
   }
@@ -303,6 +306,9 @@ export function flushActivity(): Promise<void> {
           // Edited while it was on its way: the server has the first version, so send the edit as an update.
           await deleteActivityOp(key);
           await putActivityOp({ kind: 'update', seq: now.seq, id: res.entry.id, body: now.body });
+        } else if (op.kind === 'create' && !now && res.entry) {
+          // Removed while it was on its way: the server has it by now, so remove it there too.
+          await putActivityOp({ kind: 'delete', seq: nextSeq(), id: res.entry.id });
         }
       } catch (err) {
         if (err instanceof ApiError && err.status >= 400 && err.status < 500 && err.status !== 401) {

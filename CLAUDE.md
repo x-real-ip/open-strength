@@ -53,7 +53,8 @@ Working agreements for this repository (Open Strength; called Overload until the
 - Claude calls go through the official `@anthropic-ai/sdk` (`server/services/ai.ts`); other providers through
   the OpenAI-compatible chat API. Every call is recorded in `ai_usage`.
 - AI settings saved in the app (`services/aiSettings.ts`, settings key `ai`) win over `AI_*` environment
-  variables. Never send the API key to the browser.
+  variables. Never send the API key to the browser. A stored or environment key goes only to the provider it was set for:
+  picking another provider drops the stored key.
 - Keep `MODEL_PRICES` in `aiSettings.ts` in line with the published price list.
 
 ## Exercise library
@@ -97,7 +98,7 @@ Working agreements for this repository (Open Strength; called Overload until the
   on `completed`. In the engine it is a set not done, never a miss.
 - `workouts.exercise_order` is the order of one workout; NULL follows the program. A superset always moves as a block
   (`applyOrder`).
-- Finished workouts change only through `editWorkout` (`services/workoutEdit.ts`): it recalculates the outcome, the next
+- Finished workouts change only through `editWorkout` (`services/workoutEdit.ts`; the set routes answer 409): it recalculates the outcome, the next
   session's outcome and the targets that came from them. Targets set by hand and `from_weight` (what was prescribed) stay.
 - The program explanation (`programExplain.ts`) is made from the program itself on every read, so it stays true after a
   swap. Don't store it; only the AI's own `rationale` is stored.

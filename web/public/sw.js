@@ -1,7 +1,7 @@
 // Service worker: caches the app shell so the app opens without a connection,
 // and keeps the last response of read-only API calls as an offline fallback.
 // Writes (logged sets) are queued by the app itself and retried when back online.
-const VERSION = 'open-strength-v6';
+const VERSION = 'open-strength-v7';
 const SHELL = ['/', '/manifest.webmanifest', '/icons/icon.svg', '/icons/icon-192.png'];
 
 self.addEventListener('install', (event) => {
@@ -54,7 +54,7 @@ self.addEventListener('fetch', (event) => {
           }
           return res;
         })
-        .catch(() => caches.match(req).then((hit) => hit || Response.json({ error: 'Offline' }, { status: 503 }))),
+        .catch(() => caches.match(req).then((hit) => hit || Response.error())),
     );
     return;
   }
@@ -66,8 +66,10 @@ self.addEventListener('fetch', (event) => {
         (hit) =>
           hit ||
           fetch(req).then((res) => {
-            const copy = res.clone();
-            caches.open(VERSION).then((c) => c.put(req, copy));
+            if (res.ok) {
+              const copy = res.clone();
+              event.waitUntil(caches.open(VERSION).then((c) => c.put(req, copy)));
+            }
             return res;
           }),
       ),
@@ -75,14 +77,18 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Navigations: network first, fall back to the cached shell (SPA routes).
+  // Navigations: network first, fall back to the cached shell (SPA routes). Only a good page is kept as the shell; while
+  // the server is briefly away (a new release rolling out answers 502/503 for a moment) the kept one opens instead.
   if (req.mode === 'navigate') {
     event.respondWith(
       fetch(req)
         .then((res) => {
-          const copy = res.clone();
-          caches.open(VERSION).then((c) => c.put('/', copy));
-          return res;
+          if (res.ok) {
+            const copy = res.clone();
+            event.waitUntil(caches.open(VERSION).then((c) => c.put('/', copy)));
+            return res;
+          }
+          return res.status >= 500 ? caches.match('/').then((hit) => hit || res) : res;
         })
         .catch(() => caches.match('/')),
     );
