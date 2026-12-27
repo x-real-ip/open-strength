@@ -88,6 +88,19 @@ Working agreements for this repository (Open Strength; called Overload until the
   needs unit tests in `server/tests/`. Keep the spec example green: 12/11/10 at 40 kg with
   8–12 reps → stay at 40 kg, aim for 12/12/11.
 
+## Workouts and programs
+
+- Supersets follow `profile.supersets` everywhere (templates, AI prompt, `sanitizeAiProgram`). Changing it goes through
+  `applySupersetSetting`, which never touches exercises, sets or weights.
+- A skipped set is a `workout_sets` row with `completed = false`: every query for volume, records or progression filters
+  on `completed`. In the engine it is a set not done, never a miss.
+- `workouts.exercise_order` is the order of one workout; NULL follows the program. A superset always moves as a block
+  (`applyOrder`).
+- Finished workouts change only through `editWorkout` (`services/workoutEdit.ts`): it recalculates the outcome, the next
+  session's outcome and the targets that came from them. Targets set by hand and `from_weight` (what was prescribed) stay.
+- The program explanation (`programExplain.ts`) is made from the program itself on every read, so it stays true after a
+  swap. Don't store it; only the AI's own `rationale` is stored.
+
 ## Activity points
 
 - Movement is the app's main purpose. Tabs: Today (activity dashboard; `/`), Week (`/activity`), Fitness, Coach,

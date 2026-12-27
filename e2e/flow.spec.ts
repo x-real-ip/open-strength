@@ -37,6 +37,11 @@ for (const lang of ['en', 'nl'] as const) {
     await expect(page.getByRole('heading', { level: 1 })).toContainText(T('Full body A/B for muscle growth', 'Full body A/B voor spiermassa'));
     await expect(page.getByText(T('Workout 1 of 12', 'Training 1 van 12'))).toBeVisible();
 
+    // The program explains its goal and the reason for every exercise.
+    await page.getByRole('tab', { name: T('Goal and why', 'Doel en waarom') }).click();
+    await expect(page.getByRole('heading', { name: T('Goal of this program', 'Doel van dit programma') })).toBeVisible();
+    await expect(page.getByRole('heading', { name: T('Why these exercises: Full body A', 'Waarom deze oefeningen: Full body A') })).toBeVisible();
+
     // Today is about movement; the next gym workout is one of the ways to earn points.
     await page.goto('/');
     await expect(page.getByRole('heading', { name: T('Strength', 'Kracht') })).toBeVisible();

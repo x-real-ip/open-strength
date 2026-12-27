@@ -119,15 +119,16 @@ function SessionPreview({ program, dayIndex, deload }: { program: Program; dayIn
 export function ProgramExplanationView({ sections }: { sections: ProgramExplanation[] }) {
   return (
     <div className="stack">
-      {sections.map((s) => (
-        <section key={s.title} className="panel stack" style={{ gap: 8 }}>
+      {sections.map((s, i) => (
+        // Training days made by the AI can share a name, and so a title.
+        <section key={i} className="panel stack" style={{ gap: 8 }}>
           <h3>{s.title}</h3>
           {s.text.map((line) => (
             <p key={line} className="small" style={{ margin: 0 }}>
               {line}
             </p>
           ))}
-          {s.bullets && (
+          {s.bullets && s.bullets.length > 0 && (
             <ul className="small muted" style={{ margin: 0, paddingLeft: 20, display: 'grid', gap: 6 }}>
               {s.bullets.map((b) => (
                 <li key={b}>{b}</li>

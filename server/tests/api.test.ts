@@ -282,14 +282,22 @@ test('the active program explains how it was built and which day is next', async
   const { program, explanation } = res.body;
   assert.equal(program.nextDayIndex, 0, 'no workouts done in this program yet');
   const titles = explanation.map((s: any) => s.title);
-  for (const t of ['Who made it', 'Schedule', 'Exercises per session', 'Sets, reps and rest', 'Starting weights', 'How weights change', 'Deload']) {
+  assert.equal(titles[0], 'Goal of this program');
+  for (const t of ['Sets per muscle group', 'Who made it', 'Schedule', 'Exercises per session', 'Sets, reps and rest', 'Starting weights', 'How weights change', 'Deload']) {
     assert.ok(titles.includes(t), `has section ${t}`);
   }
   const sets = explanation.find((s: any) => s.title === 'Sets, reps and rest');
   assert.ok(sets.bullets.some((b: string) => b.includes('3 × 8–12')), 'hypertrophy compound scheme');
   assert.ok(sets.bullets.some((b: string) => b.includes('superset')), 'superset rest is explained for 30-minute sessions');
-  const perSession = explanation.find((s: any) => s.title === 'Exercises per session');
-  assert.equal(perSession.bullets.length, program.days.length, 'one line per training day');
+  // The why is given per exercise, per training day.
+  for (const d of program.days) {
+    const why = explanation.find((s: any) => s.title === `Why these exercises: ${d.name}`);
+    assert.equal(why.bullets.length, d.exercises.length);
+    for (const [i, e] of d.exercises.entries()) {
+      assert.ok(why.bullets[i].startsWith(`${e.name}: `));
+      assert.match(why.bullets[i], /Trains .+\. Superset with .+\.$/);
+    }
+  }
 });
 
 test('profiles saved with daysPerWeek (before 1.8) read as trainingDays', async () => {
