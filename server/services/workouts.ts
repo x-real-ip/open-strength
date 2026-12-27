@@ -220,7 +220,7 @@ export async function finishWorkout(id: number, profile: Profile | null): Promis
     if (locked?.status !== 'in_progress') return;
 
     for (const ex of workout.exercises) {
-      const done = ex.logged.filter((s) => s.completed).map((s) => ({ weight: s.weight, reps: s.reps, rir: s.rir }));
+      const done = ex.logged.filter((s) => s.completed).map((s) => ({ weight: s.weight, reps: s.reps, rir: s.rir, index: s.setIndex }));
       if (done.length === 0) continue;
       const saveOutcome = (decision: string, next: number, reps: unknown, reason: string) =>
         run(
@@ -277,7 +277,8 @@ export async function getSummary(id: number, profile: Profile | null): Promise<W
   const w = await one('SELECT * FROM workouts WHERE id = $1', [id]);
   if (!w) throw workoutNotFound();
   const lang = langOf(profile);
-  const sets = await all('SELECT * FROM workout_sets WHERE workout_id = $1 AND completed ORDER BY program_exercise_id, set_index', [id]);
+  const logged = await all('SELECT * FROM workout_sets WHERE workout_id = $1 ORDER BY program_exercise_id, set_index', [id]);
+  const sets = logged.filter((s) => s.completed);
   const outcomes = await all('SELECT * FROM workout_outcomes WHERE workout_id = $1', [id]);
   const order = (await getWorkout(id, profile)).exercises.map((e) => e.programExerciseId);
   outcomes.sort((a, b) => order.indexOf(a.program_exercise_id) - order.indexOf(b.program_exercise_id));
@@ -305,6 +306,7 @@ export async function getSummary(id: number, profile: Profile | null): Promise<W
       reason: pick(o.reason, lang),
       weightNote: ((ex) => ex && localizeExercise(ex, lang).weightNote)(getExercise(o.exercise_id)),
       sets: exSets,
+      skippedSets: logged.filter((s) => s.program_exercise_id === o.program_exercise_id && !s.completed).length,
       newRecords,
     });
   }

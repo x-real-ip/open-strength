@@ -236,6 +236,7 @@ export interface LoggedSet {
   weight: number;
   reps: number;
   rir: number | null;
+  /** False for a set marked as skipped: it counts nowhere (volume, records, progression). */
   completed: boolean;
 }
 
@@ -291,6 +292,7 @@ export interface ExerciseOutcome {
   reason: string;
   weightNote?: string;
   sets: { weight: number; reps: number; rir: number | null }[];
+  skippedSets: number;
   newRecords: string[];
 }
 
